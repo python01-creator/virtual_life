@@ -25,7 +25,7 @@
 (async()=>{
  if(window.lifeCloud){try{await window.lifeCloud.ready;await window.lifeAppReady;}catch{return;}}await window.placeRoomsReady;
  const C=window.WorkTimeCore,user=window.lifeCloud?(await window.lifeCloud.ready).id:'local',key='life-workday-v1:'+user+':'+lifeHome.id,cloudKey='workday-v1:'+lifeHome.id;
- const empty=()=>({version:1,rows:[],active:null,personal:false,mode:'office',log:[],lunchByDate:{},leaveByDate:{},leaveAllowance:{}}),copy=x=>JSON.parse(JSON.stringify(x));let data=empty(),message='',office=false,undo=null,saving=false;
+ const empty=()=>({version:1,rows:[],active:null,personal:false,mode:'office',log:[],lunchByDate:{},leaveByDate:{},leaveAllowance:{}}),copy=x=>JSON.parse(JSON.stringify(x));let serverValue=null;let data=empty(),message='',office=false,undo=null,saving=false;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const valid=x=>x?.version===1&&Array.isArray(x.rows)&&Array.isArray(x.log);
  function clean(x){if(!valid(x))return null;const n=copy(x);delete n.autoStart;delete n.autoHold;delete n.holdDate;if(!n.lunchByDate||typeof n.lunchByDate!=='object'||Array.isArray(n.lunchByDate))n.lunchByDate={};
@@ -35,8 +35,12 @@
  return n;}
  function localRead(){try{return clean(JSON.parse(localStorage.getItem(key)));}catch{return null;}}
  function localWrite(value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
- async function read(fresh=false,requireServer=false){if(window.lifeCloud&&fresh){try{const remote=clean(await window.lifeCloud.getSetting(cloudKey));if(remote){data=remote;localWrite(remote);return data;}const legacy=localRead();if(legacy){data=legacy;await window.lifeCloud.setSetting(cloudKey,legacy);return data;}}catch(error){if(requireServer)throw error;message='서버 근무기록을 불러오지 못했어요. 연결을 확인해 주세요.';}}const cached=localRead();if(cached)data=cached;return data;}
- async function write(next){if(saving)return false;saving=true;const before=copy(data);try{if(window.lifeCloud)await window.lifeCloud.setSetting(cloudKey,next);data=next;localWrite(next);return true;}catch{data=before;localWrite(before);toast('서버에 근무 기록을 저장하지 못했어요. 기록은 변경되지 않았어요.');return false;}finally{saving=false;}}
+ async function read(fresh=false,requireServer=false){if(window.lifeCloud&&fresh){try{const raw=await window.lifeCloud.getSetting(cloudKey);serverValue=copy(raw);const remote=clean(raw);if(remote){data=remote;localWrite(remote);return data;}const legacy=localRead();if(legacy){data=legacy;await window.lifeCloud.setSetting(cloudKey,legacy);serverValue=copy(legacy);return data;}}catch(error){if(requireServer)throw error;message='서버 근무기록을 불러오지 못했어요. 연결을 확인해 주세요.';}}const cached=localRead();if(cached)data=cached;return data;}
+ async function write(next){if(saving)return false;saving=true;const before=copy(data);try{if(window.lifeCloud){
+ const ok=await window.lifeCloud.compareAndSetSetting(cloudKey,serverValue,next);
+ if(!ok){message='다른 기기에서 기록이 변경됐어요. 다시 불러온 뒤 저장해 주세요.';toast(message);return false;}
+ serverValue=copy(next);
+ }data=next;localWrite(next);return true;}catch{data=before;localWrite(before);toast('서버에 근무 기록을 저장하지 못했어요. 기록은 변경되지 않았어요.');return false;}finally{saving=false;}}
  function record(n,type,mode){n.log.unshift({at:Date.now(),type,mode});}
  function showBlocked(text,fromPlace){message=text;if(fromPlace)document.querySelector('#place-dialog')?.close();render(true);if(fromPlace&&!dialog.open)dialog.showModal();}
  function stats(){return C.stats(data.rows,data.active,Date.now(),data.lunchByDate);}
@@ -154,7 +158,7 @@
  }
  function render(force=false){if(correcting&&!force)return;const now=Date.now(),a=data.active,personal=a?a.personal!==false:data.personal===true;
  button.hidden=false;button.textContent=a?'● 근무 중':'◷ 근무 기록';button.classList.toggle('work-active',!!a);button.style.setProperty('display','inline-flex','important');
- if(!dialog.open&&!force)return;const signature=JSON.stringify(data);if(!force&&signature===viewState&&dialog.querySelector('.work-weekly')){refreshMetrics();return;}
+ if(!dialog.open&&!force)return;const signature=C.dateKey(now)+JSON.stringify(data);if(!force&&signature===viewState&&dialog.querySelector('.work-weekly')){refreshMetrics();return;}
  if(dialog.open&&!force&&dialog.contains(document.activeElement)&&document.activeElement.matches("input,textarea,select"))return;
  const today=C.dateKey(now),all=data.rows.concat(a?[{...a,end:now}]:[]);
  const expanded=Array.from(dialog.querySelectorAll('details[open]')).map(d=>d.id);
@@ -269,6 +273,7 @@
   return baseDraw(t);
  };
  async function tick(fresh=false){await read(fresh);if(data.active&&Date.now()>=data.active.stopAt){const mode=data.active.mode;await stop(mode==='remote'?'재택 가능 시간 종료 · 자동 일시정지':'22시 제한 · 자동 일시정지');}if(undo&&Date.now()>undo.until)undo=null;render();}
+ window.addEventListener('life-day-changed',()=>{if(!correcting)tick(true);});
  window.addEventListener('storage',e=>{if(e.key===key)tick();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick(true);});
  await read(true);if(data.active&&C.dateKey(data.active.start)!==C.dateKey(Date.now()))message='이전 날짜에 시작한 근무가 아직 진행 중이에요. 근무창에서 종료한 뒤 시간을 수정해 주세요.';placeChanged(window.placeRooms?.current());await tick();setInterval(tick,15000);setInterval(()=>{if(!document.hidden)refreshMetrics();},1000);
  const style=document.createElement('style');style.textContent='.office-desk-hit{position:absolute;left:47.5%;top:39.5%;width:10.5%;height:16%;z-index:4;border:2px solid transparent;border-radius:10px;background:transparent;cursor:pointer}.office-desk-hit:hover,.office-desk-hit:focus-visible{border-color:#f4dc91;background:#fff2b21f;outline:none}.office-desk-hit[hidden]{display:none}#workday-dialog{width:min(640px,94vw);max-height:90vh;overflow:auto;border:1px solid #d7dece;background:#faf8f2;border-radius:22px;padding:28px;color:#3b4b35}#workday-dialog::backdrop{background:#25332180}.work-metrics,.work-period{display:grid;grid-template-columns:1fr 1fr;gap:12px}.work-metrics>div,.work-period>p{padding:18px;background:#e9efdf;border-radius:16px;margin:0}.work-metrics small,.work-metrics span,.work-period span{display:block;font-size:12px;color:#758268}.work-metrics strong,.work-period strong{display:block;font-size:24px;margin:12px 0}.work-status{font-size:14px;line-height:1.8}.work-undo{margin-top:-4px}.work-rules{padding:15px;background:#f0ede1;border-radius:13px}.work-rules p,.work-note{font-size:12px;line-height:1.8;color:#78816d}.header-right .work-active{background:#55735d;color:#fff;border-color:#55735d}#workday-dialog .actions{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}#workday-dialog label{display:block;font-size:13px;margin:14px 0}#workday-dialog input,#workday-dialog select{display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid #d8ddce;border-radius:10px;margin-top:8px;background:white;color:inherit}.work-row{padding:14px 0;border-bottom:1px solid #ddd}#workday-dialog details{margin:20px 0}#workday-dialog summary{font-size:13px;cursor:pointer}@media(max-width:520px){#workday-dialog{padding:22px 18px}.work-metrics,.work-period{grid-template-columns:1fr}.work-metrics strong,.work-period strong{font-size:20px}.office-desk-hit{left:45%;width:16%;min-height:44px}.header-right .work-active{display:inline-flex!important;max-width:145px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}';document.head.append(style);

@@ -245,6 +245,20 @@
     }, { onConflict: 'user_id,key' });
     if (error) throw error;
   }
+  async function compareAndSetSetting(key, expected, value) {
+    const user = await requireUser();
+    const row={user_id:user.id,key,value:JSON.parse(JSON.stringify(value)),updated_at:new Date().toISOString()};
+    if(expected===null){
+      const {error}=await client.from('life_settings').insert(row);
+      if(error?.code==='23505')return false;
+      if(error)throw error;
+      return true;
+    }
+    const {data,error}=await client.from('life_settings').update({value:row.value,updated_at:row.updated_at})
+      .eq('user_id',user.id).eq('key',key).eq('value',JSON.stringify(expected)).select('key');
+    if(error)throw error;
+    return !!data?.length;
+  }
   async function countRecords() {
     const user = await requireUser();
     const { count, error } = await client.from('life_records').select('*', { count: 'exact', head: true }).eq('user_id', user.id);
@@ -252,7 +266,7 @@
     return count || 0;
   }
 
-  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, countRecords };
+  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, compareAndSetSetting, countRecords };
 
 /* PRIVATE_ALBUM_API_V1 */
 const albumResult=async request=>{const {data,error}=await request;if(error)throw error;return data;};
