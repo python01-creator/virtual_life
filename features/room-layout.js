@@ -71,7 +71,13 @@
  window.lifeBindFurnitureDrag(b,()=>offset(s[0]),(x,y)=>change(Math.round(x),Math.round(y)),()=>lifeRoomSave());
  b.onclick=e=>{e.preventDefault();e.stopPropagation();};
  b.onkeydown=e=>{const step=e.shiftKey?10:2,d={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[e.key];if(!d)return;e.preventDefault();const v=offset(s[0]);change(v.x+d[0],v.y+d[1]);lifeRoomSave();};remove.onclick=e=>{e.preventDefault();e.stopPropagation();setHidden(s[0],true);toast(s[5]+'을 치웠어요. 가구 목록에서 언제든 복원할 수 있어요.');};return {b,remove,s};});
- const draw=drawRoom;drawRoom=function(t){for(const id of ['kitchen-fridge','kitchen-counter']){
+ const draw=drawRoom;drawRoom=function(t){const kitchen=['kitchen-fridge','kitchen-counter'];
+ if(kitchen.some(id=>{const spec=specs.find(row=>row[0]===id),v=offset(id);return spec[2]+v.y+spec[4]>568+roomFloorDepth();})){
+  for(const [id,x] of [['kitchen-fridge',220],['kitchen-counter',303]]){
+   const spec=specs.find(row=>row[0]===id);roomPrefs.layout[id]={x:x-spec[1],y:568+roomFloorDepth()-spec[4]-spec[2]};
+  }
+ }
+ for(const id of kitchen){
  const spec=specs.find(row=>row[0]===id),v=offset(id);
  roomPrefs.layout[id]={x:Math.max(74-spec[1],Math.min(886-spec[1]-spec[3],v.x)),y:Math.max(184-spec[2],Math.min(568+roomFloorDepth()-spec[2]-spec[4],v.y))};
  }const result=draw(t);if(!roomEditing&&selectedLayoutKey)selectLayout(null);const home=!['dream','office','family'].includes(roomPrefs.activeSpace);if(home){for(const [sel,id,parent]of dom){const b=wrap.querySelector(sel),base=baselines.get(sel);if(!b||!base)continue;const v=offset(id),p=parent?offset(parent):{x:0,y:0};b.hidden=isHidden(id);b.style.left=(base.x+v.x+p.x)/9.6+'%';b.style.top=(base.y+v.y+p.y)/6.5+'%';}}for(const {b,remove,s}of handles){const hidden=isHidden(s[0]);b.hidden=!roomEditing||!home||hidden;remove.hidden=!roomEditing||!home||hidden;const v=offset(s[0]),p=s[0]==='story'?offset('focus'):s[0]==='writing-note'?offset('notion'):s[0]==='past-album'?offset('study'):{x:0,y:0},left=s[1]+v.x+p.x,top=s[2]+v.y+p.y;Object.assign(b.style,{left:left/9.6+'%',top:top/6.5+'%',width:s[3]/9.6+'%',height:s[4]/6.5+'%'});Object.assign(remove.style,{left:(left+s[3]-13)/9.6+'%',top:Math.max(72,top-8)/6.5+'%'});}return result;};
