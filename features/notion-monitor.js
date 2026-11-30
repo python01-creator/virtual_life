@@ -25,6 +25,13 @@
   }
   const form=document.createElement('form'),label=document.createElement('label'),input=document.createElement('input'),saveButton=document.createElement('button'),status=document.createElement('p');
   label.className='field';label.textContent=title+' 주소';input.type='url';input.required=true;input.placeholder='https://www.notion.so/…';input.setAttribute('aria-label',title+' 주소');label.append(input);saveButton.className='primary';saveButton.textContent='주소 연결';status.setAttribute('role','status');form.append(label,saveButton,status);area.append(form);
+  if(kind==='diary'){
+   let legacy='';try{legacy=localStorage.getItem(lifeKey('notion-diary-url'))||'';}catch{}
+   if(safeURL(legacy)){
+    const restore=document.createElement('button');restore.type='button';restore.className='ghost';restore.textContent='이 기기의 기존 주소 불러오기';
+    restore.onclick=()=>{input.value=legacy;status.textContent='주소 연결을 누르면 현재 계정에 저장돼요.';};form.append(restore);
+   }
+  }
   form.onsubmit=async e=>{e.preventDefault();const valid=safeURL(input.value.trim());let host='';try{host=new URL(valid).hostname;}catch{}if(!valid||!(['notion.so','www.notion.so','notion.com','www.notion.com','app.notion.com','notion.site'].includes(host)||host.endsWith('.notion.site'))){status.textContent='Notion 페이지 주소를 넣어 주세요.';return;}if(kind==='home'){state.links.notion=valid;save();}else{
    saveButton.disabled=true;status.textContent='저장 중…';
    try{await window.lifeCloud.setSetting(lifeKey('notion-diary-url'),valid);status.textContent='저장했어요.';}
