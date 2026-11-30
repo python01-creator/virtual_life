@@ -258,12 +258,12 @@
       const {error}=await client.from('life_settings').insert(row);
       if(error?.code==='23505')return false;
       if(error)throw error;
-      return true;
+      return row.updated_at;
     }
     const {data,error}=await client.from('life_settings').update({value:row.value,updated_at:row.updated_at})
       .eq('user_id',user.id).eq('key',key).eq('updated_at',expected).select('key');
     if(error)throw error;
-    return !!data?.length;
+    return data?.length?row.updated_at:false;
   }
   async function countRecords() {
     const user = await requireUser();
