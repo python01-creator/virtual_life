@@ -35,11 +35,11 @@
  return n;}
  function localRead(){try{return clean(JSON.parse(localStorage.getItem(key)));}catch{return null;}}
  function localWrite(value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
- async function read(fresh=false,requireServer=false){if(window.lifeCloud&&fresh){try{const raw=await window.lifeCloud.getSetting(cloudKey);serverValue=copy(raw);const remote=clean(raw);if(remote){data=remote;localWrite(remote);return data;}const legacy=localRead();if(legacy){data=legacy;await window.lifeCloud.setSetting(cloudKey,legacy);serverValue=copy(legacy);return data;}}catch(error){if(requireServer)throw error;message='서버 근무기록을 불러오지 못했어요. 연결을 확인해 주세요.';}}const cached=localRead();if(cached)data=cached;return data;}
+ async function read(fresh=false,requireServer=false){if(window.lifeCloud&&fresh){try{const snapshot=await window.lifeCloud.getSettingRevision(cloudKey),raw=snapshot?.value;serverValue=snapshot?.revision??null;const remote=clean(raw);if(remote){data=remote;localWrite(remote);return data;}const legacy=localRead();if(legacy){data=legacy;const imported=await window.lifeCloud.compareAndSetSetting(cloudKey,null,legacy);if(!imported)return read(true,true);const saved=await window.lifeCloud.getSettingRevision(cloudKey);serverValue=saved?.revision??null;return data;}}catch(error){if(requireServer)throw error;message='서버 근무기록을 불러오지 못했어요. 연결을 확인해 주세요.';}}const cached=localRead();if(cached)data=cached;return data;}
  async function write(next){if(saving)return false;saving=true;const before=copy(data);try{if(window.lifeCloud){
  const ok=await window.lifeCloud.compareAndSetSetting(cloudKey,serverValue,next);
  if(!ok){message='다른 기기에서 기록이 변경됐어요. 다시 불러온 뒤 저장해 주세요.';toast(message);return false;}
- serverValue=copy(next);
+ const saved=await window.lifeCloud.getSettingRevision(cloudKey);serverValue=saved?.revision??null;
  }data=next;localWrite(next);return true;}catch{data=before;localWrite(before);toast('서버에 근무 기록을 저장하지 못했어요. 기록은 변경되지 않았어요.');return false;}finally{saving=false;}}
  function record(n,type,mode){n.log.unshift({at:Date.now(),type,mode});}
  function showBlocked(text,fromPlace){message=text;if(fromPlace)document.querySelector('#place-dialog')?.close();render(true);if(fromPlace&&!dialog.open)dialog.showModal();}

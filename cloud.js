@@ -245,6 +245,12 @@
     }, { onConflict: 'user_id,key' });
     if (error) throw error;
   }
+  async function getSettingRevision(key) {
+    const user=await requireUser();
+    const {data,error}=await client.from('life_settings').select('value,updated_at').eq('user_id',user.id).eq('key',key).maybeSingle();
+    if(error)throw error;
+    return data?{value:data.value,revision:data.updated_at}:null;
+  }
   async function compareAndSetSetting(key, expected, value) {
     const user = await requireUser();
     const row={user_id:user.id,key,value:JSON.parse(JSON.stringify(value)),updated_at:new Date().toISOString()};
@@ -255,7 +261,7 @@
       return true;
     }
     const {data,error}=await client.from('life_settings').update({value:row.value,updated_at:row.updated_at})
-      .eq('user_id',user.id).eq('key',key).eq('value',JSON.stringify(expected)).select('key');
+      .eq('user_id',user.id).eq('key',key).eq('updated_at',expected).select('key');
     if(error)throw error;
     return !!data?.length;
   }
@@ -266,7 +272,7 @@
     return count || 0;
   }
 
-  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, compareAndSetSetting, countRecords };
+  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, getSettingRevision, compareAndSetSetting, countRecords };
 
 /* PRIVATE_ALBUM_API_V1 */
 const albumResult=async request=>{const {data,error}=await request;if(error)throw error;return data;};
