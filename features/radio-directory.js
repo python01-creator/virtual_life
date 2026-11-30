@@ -10,11 +10,11 @@
   const country=String(row.countrycode||row.country||'').slice(0,50),tags=String(row.tags||'').slice(0,120);
   return {id:'rb:'+id.toLowerCase(),name,url,homepage:https(row.homepage),country,tags,description:[country,tags].filter(Boolean).join(' · ')||'Radio Browser 등록 방송'};
  }
- let mirrors=['https://de1.api.radio-browser.info'],discovered=false,discovery;
+ let mirrors=['https://de1.api.radio-browser.info','https://fi1.api.radio-browser.info'],discovered=false,discovery;
  async function json(url,signal){const controller=new AbortController(),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)controller.abort();const timer=setTimeout(abort,8000);try{const response=await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw Error('directory unavailable');return await response.json();}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}}
  async function servers(){
   if(discovered)return;
-  if(!discovery)discovery=(async()=>{try{const rows=await json(mirrors[0]+'/json/servers');const names=Array.isArray(rows)?rows.map(row=>row.name).filter(name=>typeof name==='string'&&/^[a-z0-9-]+\.api\.radio-browser\.info$/i.test(name)):[];if(names.length)mirrors=[...new Set(names)].sort(()=>Math.random()-.5).map(name=>'https://'+name);discovered=true;}catch{}finally{discovery=null;}})();
+  if(!discovery)discovery=(async()=>{try{for(const host of [...mirrors]){try{const rows=await json(host+'/json/servers');const names=Array.isArray(rows)?rows.map(row=>row.name).filter(name=>typeof name==='string'&&/^[a-z0-9-]+\.api\.radio-browser\.info$/i.test(name)):[];if(names.length){mirrors=[...new Set(names)].sort(()=>Math.random()-.5).map(name=>'https://'+name);discovered=true;break;}}catch{}}}finally{discovery=null;}})();
   await discovery;
  }
  async function search({name='',country='',tag=''},signal){
