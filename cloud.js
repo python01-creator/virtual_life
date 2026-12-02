@@ -265,6 +265,12 @@
     if(error)throw error;
     return data?.length?row.updated_at:false;
   }
+  async function getCommuteArrivals(station) {
+    await requireUser();
+    const {data,error}=await client.functions.invoke('commute-arrivals',{body:{station}});
+    if(error){let code='not_connected';try{code=(await error.context.json()).code||code;}catch{}return {code,arrivals:[]};}
+    return data;
+  }
   async function countRecords() {
     const user = await requireUser();
     const { count, error } = await client.from('life_records').select('*', { count: 'exact', head: true }).eq('user_id', user.id);
@@ -272,7 +278,7 @@
     return count || 0;
   }
 
-  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, getSettingRevision, compareAndSetSetting, countRecords };
+  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, getSettingRevision, compareAndSetSetting, getCommuteArrivals, countRecords };
 
 /* PRIVATE_ALBUM_API_V1 */
 const albumResult=async request=>{const {data,error}=await request;if(error)throw error;return data;};
