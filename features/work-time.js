@@ -18,18 +18,26 @@
   return Object.entries(byDate).reduce((total,[date,days])=>
    total+(date>=from&&date<to&&(days===1||days===.5||days===.25)?days:0),0);
  }
- const api={hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
+ function holidayCredit(byDate,leaveByDate,from,to){
+  let total=0;
+  for(let d=from;d<to;d+=day){const date=dateKey(d),v=byDate[date],dow=new Date(d+offset).getUTCDay();
+   const leave=[1,.5,.25].includes(leaveByDate[date])?leaveByDate[date]*8:0;
+   const hours=v&&['holiday','anniversary'].includes(v.type)&&Number.isFinite(v.hours)&&v.hours>=0&&v.hours<=8&&dow!==0&&dow!==6?v.hours:0;
+   total+=Math.max(leave,hours)*hour;
+  }return total;
+ }
+ const api={holidayCredit,hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
 })(typeof window==='object'?window:globalThis);
 
 /* WORKDAY_V1 */
 (async()=>{
  if(window.lifeCloud){try{await window.lifeCloud.ready;await window.lifeAppReady;}catch{return;}}await window.placeRoomsReady;
  const C=window.WorkTimeCore,user=window.lifeCloud?(await window.lifeCloud.ready).id:'local',key='life-workday-v1:'+user+':'+lifeHome.id,cloudKey='workday-v1:'+lifeHome.id;
- const empty=()=>({version:1,rows:[],active:null,personal:false,mode:'office',log:[],lunchByDate:{},leaveByDate:{},leaveAllowance:{}}),copy=x=>JSON.parse(JSON.stringify(x));let serverValue=null;let data=empty(),message='',office=false,undo=null,saving=false;
+ const empty=()=>({version:1,rows:[],active:null,personal:false,mode:'office',log:[],lunchByDate:{},leaveByDate:{},leaveAllowance:{},holidayByDate:{}}),copy=x=>JSON.parse(JSON.stringify(x));let serverValue=null;let data=empty(),message='',office=false,undo=null,saving=false;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const valid=x=>x?.version===1&&Array.isArray(x.rows)&&Array.isArray(x.log);
  function clean(x){if(!valid(x))return null;const n=copy(x);delete n.autoStart;delete n.autoHold;delete n.holdDate;if(!n.lunchByDate||typeof n.lunchByDate!=='object'||Array.isArray(n.lunchByDate))n.lunchByDate={};
- for(const field of ['leaveByDate','leaveAllowance']){
+ for(const field of ['leaveByDate','leaveAllowance','holidayByDate']){
   if(!n[field]||typeof n[field]!=='object'||Array.isArray(n[field]))n[field]={};
  }
  return n;}
@@ -75,21 +83,21 @@
  document.head.append(simpleStyle);
  let viewState='', historyWeek=null;
  const duration=(ms,live=false)=>{const minutes=Math.floor(Math.max(0,ms)/60000),h=Math.floor(minutes/60),m=minutes%60;return (h?h+'시간'+(m?' '+m+'분':''):m+'분')+(live?' '+Math.floor(Math.max(0,ms)/1000)%60+'초':'');};
- function refreshMetrics(){if(correcting||!dialog.open)return;const st=stats(),goal=40*C.hour,leave=weeklyLeave(st.weekStart),total=st.week+leave,pct=Math.min(100,total/goal*100);const text=(id,value)=>{const el=dialog.querySelector(id);if(el)el.textContent=value;};text('#work-week-total',duration(total));text('#work-week-credit',leave?'실근무 '+duration(st.week)+' + 연차 '+duration(leave):'');text('#work-week-remaining',total>=goal?'이번 주 40시간을 채웠어요.':'40시간까지 '+duration(Math.ceil((goal-total)/60000)*60000)+' 남았어요.');text('#work-today-total',duration(st.today,!!data.active));text('#work-live-label',data.active?(C.inLunch(Date.now(),data.lunchByDate)?'점심시간 · 근무시간에서 제외':'근무 중'):dialog.querySelector('#work-live-label')?.dataset.idle);const bar=dialog.querySelector('#work-week-progress');if(bar){bar.value=Math.min(40,total/C.hour);bar.setAttribute('aria-valuetext',duration(total)+' / 40시간');}text('#work-week-percent',Math.floor(pct)+'%');st.days.forEach((d,i)=>text('#work-day-'+i,d.time?duration(d.time):'—'));}
+ function refreshMetrics(){if(correcting||!dialog.open)return;const st=stats(),goal=40*C.hour,leave=weeklyLeave(st.weekStart),total=st.week+leave,pct=Math.min(100,total/goal*100);const text=(id,value)=>{const el=dialog.querySelector(id);if(el)el.textContent=value;};text('#work-week-total',duration(total));text('#work-week-credit',leave?'실근무 '+duration(st.week)+' + 휴가·휴무 인정 '+duration(leave):'');text('#work-week-remaining',total>=goal?'이번 주 40시간을 채웠어요.':'40시간까지 '+duration(Math.ceil((goal-total)/60000)*60000)+' 남았어요.');text('#work-today-total',duration(st.today,!!data.active));text('#work-live-label',data.active?(C.inLunch(Date.now(),data.lunchByDate)?'점심시간 · 근무시간에서 제외':'근무 중'):dialog.querySelector('#work-live-label')?.dataset.idle);const bar=dialog.querySelector('#work-week-progress');if(bar){bar.value=Math.min(40,total/C.hour);bar.setAttribute('aria-valuetext',duration(total)+' / 40시간');}text('#work-week-percent',Math.floor(pct)+'%');st.days.forEach((d,i)=>text('#work-day-'+i,d.time?duration(d.time):'—'));}
  function weeklyMarkup(now){const st=stats(),today=C.dateKey(now),days=['월','화','수','목','금','토','일'];return `<section class="work-weekly" aria-label="이번 주 40시간"><div class="work-week-heading"><h3>이번 주 40시간</h3><span>${st.days[0].date.slice(5).replace('-','/')} – ${st.days[6].date.slice(5).replace('-','/')}</span></div><p class="work-week-number"><strong id="work-week-total"></strong><span> / 40시간</span><small id="work-week-percent"></small></p><progress id="work-week-progress" aria-label="이번 주 근무 목표" max="40" value="0"></progress><p id="work-week-remaining"></p><p class="work-note" id="work-week-credit"></p><details id="work-week-breakdown"><summary>요일별 근무시간 보기</summary><div class="work-week-days">${st.days.map((d,i)=>`<div ${d.date===today?'class="is-today"':''}><span>${days[i]}</span><small>${Number(d.date.slice(8))}일</small><strong id="work-day-${i}"></strong>${leaveBadge(d.date)}</div>`).join('')}</div></details></section>`;}
  const weekdayNames=['월','화','수','목','금','토','일'];
  const dateStamp=date=>Date.parse(date+'T00:00:00+09:00');
  const shortDate=date=>date.slice(5).replace('-','/');
  const clock=t=>new Date(t).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'});
- const leaveBadge=date=>data.leaveByDate[date]===1?'<small>연차</small>':data.leaveByDate[date]===.5?'<small>반차</small>':data.leaveByDate[date]===.25?'<small>반반차 · 2시간</small>':'';
+ const leaveBadge=date=>{const h=data.holidayByDate[date];return h&&['holiday','anniversary'].includes(h.type)?'<small>'+esc(h.name||({holiday:'공휴일',anniversary:'창립기념일'}[h.type]))+'</small>':data.leaveByDate[date]===1?'<small>연차</small>':data.leaveByDate[date]===.5?'<small>반차</small>':data.leaveByDate[date]===.25?'<small>반반차 · 2시간</small>':'';};
  function weeklyLeave(week){
   const end=Math.min(week+7*C.day,C.startDay(Date.now())+C.day);
-  return C.leaveTotal(data.leaveByDate,C.dateKey(week),C.dateKey(end))*8*C.hour;
+  return C.holidayCredit(data.holidayByDate,data.leaveByDate,week,end);
  }
  function historyMarkup(now){
   const current=C.weekStart(now);
   const oldest=data.rows.reduce((week,row)=>Math.min(week,C.weekStart(row.start)),
-   Object.keys(data.leaveByDate).map(dateStamp).filter(Number.isFinite).reduce((week,date)=>Math.min(week,C.weekStart(date)),current));
+   [...Object.keys(data.leaveByDate),...Object.keys(data.holidayByDate)].map(dateStamp).filter(Number.isFinite).reduce((week,date)=>Math.min(week,C.weekStart(date)),current));
   const week=Math.max(oldest,Math.min(current,historyWeek??current));
   historyWeek=week;
   const days=C.stats(data.rows,null,week,data.lunchByDate).days;
@@ -111,11 +119,12 @@
  }
  function leaveSettings(){
   correcting=true;
-  dialog.innerHTML=`<h2>연차 관리</h2>
-   <p class="work-note">연차는 8시간, 반차는 4시간, 반반차는 2시간으로 해당 날짜가 되면 주간 40시간 목표에 반영돼요.</p>
+  dialog.innerHTML=`<h2>휴가·휴무 관리</h2>
+   <p class="work-note">연차 8시간 · 반차 4시간 · 반반차 2시간. 공휴일·창립기념일은 연차를 차감하지 않아요. 평일에만 설정한 인정시간을 해당 날짜부터 주간 목표에 더해요. 실제 근무시간은 그대로예요.</p>
    <form id="work-leave-form">
     <label>날짜<input name="date" type="date" required value="${C.dateKey(Date.now())}"></label>
-    <label>휴가<select name="leave"><option value="0">없음</option><option value="1">연차 1일</option><option value="0.5">반차 0.5일 · 4시간</option><option value="0.25">반반차 0.25일 · 2시간</option></select></label>
+    <label>휴가<select name="leave"><option value="0">없음</option><option value="1">연차 1일</option><option value="0.5">반차 0.5일 · 4시간</option><option value="0.25">반반차 0.25일 · 2시간</option><option value="holiday">공휴일</option><option value="anniversary">창립기념일</option></select></label>
+    <div id="work-holiday-fields" hidden><label>휴무 이름 (선택)<input name="holidayName" maxlength="40" placeholder="예: 창립기념일, 대체공휴일"></label><label>주간 목표 인정시간<input name="holidayHours" type="number" min="0" max="8" step="0.5" value="8"></label><p class="work-note">회사 기준에 맞게 조정해 주세요. 0시간으로 기록만 남길 수도 있어요. 같은 날 연차와 휴무는 중복 등록하지 않아요.</p></div>
     <label>올해 부여받은 연차 (일, 선택)<input name="allowance" type="number" min="0" step="0.25" inputmode="decimal"></label>
     <p id="work-leave-balance"></p>
     <p id="work-leave-error" role="alert"></p>
@@ -126,31 +135,38 @@
   const balance=()=>{
    if(!date.value)return;
    const year=Number(date.value.slice(0,4));
-   const used=C.leaveTotal(data.leaveByDate,year+'-01-01',(year+1)+'-01-01')-(data.leaveByDate[date.value]||0)+Number(leave.value);
+   const used=C.leaveTotal(data.leaveByDate,year+'-01-01',(year+1)+'-01-01')-(data.leaveByDate[date.value]||0)+(Number(leave.value)||0);
    const rest=allowance.value===''?'':' · 남은 연차 '+(Number(allowance.value)-used)+'일';
    dialog.querySelector('#work-leave-balance').textContent=year+'년 등록한 연차 '+used+'일'+rest;
   };
+  const toggleHoliday=()=>{const enabled=['holiday','anniversary'].includes(leave.value);dialog.querySelector('#work-holiday-fields').hidden=!enabled;form.elements.holidayName.disabled=form.elements.holidayHours.disabled=!enabled;};
   let shownYear;
   const loadDate=()=>{
-   leave.value=data.leaveByDate[date.value]??0;
+   const h=data.holidayByDate[date.value];
+   leave.value=h&&['holiday','anniversary'].includes(h.type)?h.type:data.leaveByDate[date.value]??0;
+   form.elements.holidayName.value=h?.name||'';form.elements.holidayHours.value=h?.hours??8;
+   toggleHoliday();
    const year=date.value.slice(0,4);
    if(year!==shownYear){allowance.value=data.leaveAllowance[year]??'';shownYear=year;}
    balance();
   };
-  date.onchange=loadDate;leave.onchange=balance;allowance.oninput=balance;loadDate();
+  date.onchange=loadDate;leave.onchange=()=>{toggleHoliday();balance();};allowance.oninput=balance;loadDate();
   dialog.querySelector('#work-leave-back').onclick=()=>{correcting=false;render(true);};
   form.onsubmit=async event=>{
    event.preventDefault();
-   const dateKey=date.value,days=Number(leave.value),year=dateKey.slice(0,4),limit=allowance.valueAsNumber;
+   const dateKey=date.value,type=leave.value,isHoliday=['holiday','anniversary'].includes(type),days=Number(type)||0,year=dateKey.slice(0,4),limit=allowance.valueAsNumber;
+   const holidayName=form.elements.holidayName.value.trim(),holidayHours=form.elements.holidayHours.valueAsNumber;
    const submit=form.querySelector('button.primary'),error=form.querySelector('#work-leave-error');
    if(submit.disabled)return;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)||!['0','1','0.5','0.25','holiday','anniversary'].includes(type)||isHoliday&&(!Number.isFinite(holidayHours)||holidayHours<0||holidayHours>8||holidayHours%0.5!==0)){error.textContent='날짜와 인정시간(0~8시간, 30분 단위)을 확인해 주세요.';return;}
    submit.disabled=true;
    try{
     await read(true,true);
     const next=copy(data);
     if(days)next.leaveByDate[dateKey]=days;else delete next.leaveByDate[dateKey];
+    if(isHoliday)next.holidayByDate[dateKey]={type,name:holidayName,hours:holidayHours};else delete next.holidayByDate[dateKey];
     if(Number.isFinite(limit))next.leaveAllowance[year]=limit;else delete next.leaveAllowance[year];
-    if(await write(next)){correcting=false;message='연차 정보를 저장했어요.';render(true);}
+    if(await write(next)){correcting=false;message='휴가·휴무 정보를 저장했어요.';render(true);}
     else error.textContent='저장하지 못했어요. 다시 시도해 주세요.';
    }catch{error.textContent='서버 기록을 불러오지 못했어요. 연결을 확인해 주세요.';}
    finally{submit.disabled=false;}
@@ -179,7 +195,7 @@
  ${a?'<button class="ghost" id="work-adjust-active">출근 시간 수정</button>':last?'<button class="ghost" data-correct="'+esc(last.id)+'">오늘 출퇴근 수정</button>':''}
  <button class="ghost" id="work-manual">시간 직접 입력</button>
  <button class="ghost" id="work-lunch">점심시간 조정</button>
- <button class="ghost" id="work-leave">연차 관리</button>
+ <button class="ghost" id="work-leave">휴가·휴무 관리</button>
  </div>
  ${weeklyMarkup(now)}
  <details id="work-history"><summary>지난 출퇴근 기록</summary>${historyMarkup(now)}</details>
