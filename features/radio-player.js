@@ -3,7 +3,14 @@
  if(window.lifeCloud){try{await window.lifeCloud.ready;await window.lifeAppReady;}catch{return;}}
  const stations=[
   {id:'rp-main',name:'Radio Paradise · Main Mix',description:'다양한 음악을 이어 듣는 메인 채널',url:'https://stream.radioparadise.com/mp3-128'},
-  {id:'rp-mellow',name:'Radio Paradise · Mellow Mix',description:'조용히 쉬거나 일할 때 듣는 채널',url:'https://stream.radioparadise.com/mellow-128'}
+  {id:'rp-mellow',name:'Radio Paradise · Mellow Mix',description:'조용히 쉬거나 일할 때 듣는 채널',url:'https://stream.radioparadise.com/mellow-128'},
+  {id:'bbc-world',name:'BBC World Service · 영어',description:'영국 영어 · 국제 뉴스와 인터뷰. 학습자 전용 방송은 아니에요.',lookup:{name:'BBC World Service',country:'GB'},match:/bbc.*world.*service/i},
+  {id:'wbur',name:'WBUR · 미국 영어',description:'미국 영어 · 뉴스와 대화 중심의 공영 라디오',lookup:{name:'WBUR',country:'US'},match:/wbur/i},
+  {id:'rnz-national',name:'RNZ National · 뉴질랜드 영어',description:'뉴질랜드 영어 · 뉴스와 인터뷰로 듣기 연습',lookup:{name:'RNZ National',country:'NZ'},match:/rnz.*national|radio new zealand.*national/i},
+  {id:'abc-national',name:'ABC Radio National · 호주 영어',description:'호주 영어 · 시사·문화·인터뷰',lookup:{name:'ABC Radio National',country:'AU'},match:/abc.*radio national|abc.*rn\b/i},
+  {id:'yle-suomi',name:'Yle Radio Suomi · 핀란드어',description:'핀란드어 · 생활 이야기와 뉴스, 음악을 함께 듣는 채널',lookup:{name:'Yle Radio Suomi',country:'FI'},match:/yle.*radio suomi/i},
+  {id:'yle-radio1',name:'Yle Radio 1 · 핀란드어',description:'핀란드어 · 문화·대화·클래식. 모든 시간이 말하기 방송은 아니에요.',lookup:{name:'Yle Radio 1',country:'FI'},match:/yle.*radio\s*1/i},
+  {id:'ylex',name:'YleX · 핀란드어와 음악',description:'핀란드어 진행과 음악을 함께 가볍게 듣는 채널',lookup:{name:'YleX',country:'FI'},match:/ylex/i}
  ];
  const key='radio-player-v1',ids=new Set(stations.map(s=>s.id)),builtins=new Set(ids),directory=window.lifeRadioDirectory;
  function remember(station){if(!station)return;if(!ids.has(station.id)){stations.push(station);ids.add(station.id);}else{const index=stations.findIndex(row=>row.id===station.id);if(!builtins.has(station.id))stations[index]=station;}}
@@ -16,7 +23,7 @@
  let phase='stopped',request=0,watchdog=0,wantsAudio=false,saveMessage='',saveChain=Promise.resolve();
  const audio=document.createElement('audio');audio.preload='none';audio.setAttribute('aria-label','HQ 라디오 재생');audio.hidden=true;document.body.append(audio);
  const current=()=>stations.find(s=>s.id===prefs.station)||stations[0];
- const text={stopped:'재생 버튼을 눌러 시작해요.',connecting:'방송에 연결하는 중…',playing:'재생 중',buffering:'방송을 다시 불러오는 중…',error:'방송을 재생하지 못했어요. 다시 재생하거나 다른 채널을 골라 주세요.'};
+ const text={stopped:'재생 버튼을 눌러 시작해요.',connecting:'방송에 연결하는 중…',playing:'재생 중',buffering:'방송을 다시 불러오는 중…',error:'방송에 연결하지 못했어요. 지역·방송 형식 제한이나 주소 변경일 수 있어요. 다른 채널이나 방송국 원본을 이용해 주세요.'};
  const chip=document.createElement('button');chip.type='button';chip.id='hq-radio-status';chip.className='ghost';chip.hidden=true;chip.onclick=()=>open();document.querySelector('.header-right')?.append(chip);
  function update(){
   const active=wantsAudio&&phase!=='error'&&phase!=='stopped';chip.hidden=!active;
@@ -39,9 +46,21 @@
  function stop(){request++;wantsAudio=false;phase='stopped';release();if('mediaSession'in navigator)navigator.mediaSession.playbackState='none';update();}
  function fail(token){if(token!==request||!wantsAudio)return;wantsAudio=false;phase='error';release();update();}
  function waitLimit(token){clearTimeout(watchdog);watchdog=setTimeout(()=>fail(token),18000);}
- function play(){
+ async function play(){
   const token=++request;wantsAudio=false;release();wantsAudio=true;phase='connecting';
-  audio.volume=prefs.volume;audio.src=current().url;waitLimit(token);update();
+  waitLimit(token);update();
+  const station=current();
+  if(!station.url&&station.lookup){
+   try{
+    const rows=await directory.search(station.lookup);
+    if(token!==request||!wantsAudio)return;
+    const found=rows.find(row=>station.match.test(row.name));
+    if(!found){fail(token);return;}
+    station.url=found.url;station.homepage=found.homepage;station.country=found.country;
+   }catch{fail(token);return;}
+  }
+  if(token!==request||!wantsAudio||!station.url)return;
+  audio.volume=prefs.volume;audio.src=station.url;waitLimit(token);update();
   directory?.click(current());const attempt=audio.play();if(attempt?.catch)attempt.catch(()=>fail(token));
  }
  audio.addEventListener('playing',()=>{if(!wantsAudio)return;clearTimeout(watchdog);phase='playing';update();if('mediaSession'in navigator){navigator.mediaSession.playbackState='playing';if(typeof MediaMetadata==='function')navigator.mediaSession.metadata=new MediaMetadata({title:current().name,artist:current().country||'인터넷 라디오',album:'HQ 라디오'});}});
@@ -72,7 +91,7 @@
   }catch{loadFailed=true;}update();
  }
  function open(){
-  lifeShow('<h2>나의 라디오</h2><section id="hq-radio-player"><label class="field">방송국<select aria-label="라디오 방송국"></select></label><p data-radio-description></p><p role="status" aria-live="polite" data-radio-status></p><div class="actions"><button type="button" class="primary" data-radio-play>재생</button><button type="button" class="ghost" data-radio-stop>정지</button><button type="button" class="ghost" data-radio-favorite>☆ 즐겨찾기</button></div><label class="field">볼륨 <output data-radio-volume-value></output><input aria-label="라디오 볼륨" type="range" min="0" max="100" step="1"></label><p class="radio-hint">창을 닫아도 계속 재생돼요. 상단 ♫ 라디오에서 다시 열거나 정지할 수 있어요.</p><p class="radio-hint">휴대전화에서 볼륨이 바뀌지 않으면 기기 음량 버튼을 사용해 주세요.</p><p role="status" data-radio-save></p><button type="button" class="ghost" data-radio-resave>설정 다시 저장</button><p class="radio-hint">음원은 방송국에서 직접 재생하며 HQ 서버에 저장하지 않아요.</p><details class="radio-search"><summary>세계 방송국 검색</summary><form id="hq-radio-search"><label class="field">방송국 이름<input name="name" maxlength="100" placeholder="예: BBC, KBS"></label><div class="radio-search-filters"><label class="field">국가 코드 (선택)<input name="country" maxlength="2" placeholder="KR, US, JP" list="radio-country-codes"><datalist id="radio-country-codes"><option value="KR">한국</option><option value="US">미국</option><option value="JP">일본</option><option value="GB">영국</option><option value="FR">프랑스</option><option value="DE">독일</option><option value="CA">캐나다</option><option value="AU">호주</option></datalist></label><label class="field">장르 (선택)<input name="tag" maxlength="60" placeholder="jazz, classical, lofi"></label></div><button type="submit" class="primary">방송국 검색</button></form><p role="status" data-radio-search-status>이름이나 국가·장르로 찾아보세요. 비워 두면 인기 방송을 찾아요.</p><div data-radio-results></div><p class="radio-hint">검색 결과는 Radio Browser의 공개 목록이에요. 일부 방송은 지역·형식·방송국 설정에 따라 재생되지 않을 수 있어요.</p><a href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">방송국 목록 · Radio Browser ↗</a></details><div class="radio-links"><a data-radio-homepage hidden target="_blank" rel="noopener noreferrer">선택한 방송국 원본 ↗</a><a href="https://radioparadise.com/listen/stream-links" target="_blank" rel="noopener noreferrer">방송 제공 · Radio Paradise ↗</a><a href="https://radio.garden/" target="_blank" rel="noopener noreferrer">Radio Garden에서 더 찾아보기 ↗</a></div></section>');
+  lifeShow('<h2>나의 라디오</h2><section id="hq-radio-player"><label class="field">방송국<select aria-label="라디오 방송국"></select></label><p class="radio-hint">영어권·핀란드어 채널을 기본 목록에 추가했어요. 영어 뉴스·토크 방송은 실전 듣기용이며, 동남아 채널은 기본 목록에 포함하지 않았어요.</p><p data-radio-description></p><p role="status" aria-live="polite" data-radio-status></p><div class="actions"><button type="button" class="primary" data-radio-play>재생</button><button type="button" class="ghost" data-radio-stop>정지</button><button type="button" class="ghost" data-radio-favorite>☆ 즐겨찾기</button></div><label class="field">볼륨 <output data-radio-volume-value></output><input aria-label="라디오 볼륨" type="range" min="0" max="100" step="1"></label><p class="radio-hint">창을 닫아도 계속 재생돼요. 상단 ♫ 라디오에서 다시 열거나 정지할 수 있어요.</p><p class="radio-hint">휴대전화에서 볼륨이 바뀌지 않으면 기기 음량 버튼을 사용해 주세요.</p><p role="status" data-radio-save></p><button type="button" class="ghost" data-radio-resave>설정 다시 저장</button><p class="radio-hint">음원은 방송국에서 직접 재생하며 HQ 서버에 저장하지 않아요.</p><details class="radio-learning"><summary>언어학습 자료</summary><p class="radio-hint">학습자용 설명·대본은 공식 학습 사이트에서 볼 수 있어요. 아래 자료는 생방송 라디오와 별개예요.</p><div class="radio-links"><a href="https://www.bbc.co.uk/learningenglish" target="_blank" rel="noopener noreferrer">BBC Learning English ↗</a><a href="https://learningenglish.voanews.com/" target="_blank" rel="noopener noreferrer">VOA Learning English ↗</a><a href="https://yle.fi/selkouutiset" target="_blank" rel="noopener noreferrer">Yle 쉬운 핀란드어 뉴스 ↗</a></div></details><details class="radio-search"><summary>세계 방송국 검색</summary><form id="hq-radio-search"><label class="field">방송국 이름<input name="name" maxlength="100" placeholder="예: BBC, KBS"></label><div class="radio-search-filters"><label class="field">국가 코드 (선택)<input name="country" maxlength="2" placeholder="KR, US, JP" list="radio-country-codes"><datalist id="radio-country-codes"><option value="KR">한국</option><option value="US">미국</option><option value="JP">일본</option><option value="GB">영국</option><option value="FR">프랑스</option><option value="DE">독일</option><option value="CA">캐나다</option><option value="AU">호주</option><option value="NZ">뉴질랜드</option><option value="FI">핀란드</option><option value="IE">아일랜드</option></datalist></label><label class="field">장르 (선택)<input name="tag" maxlength="60" placeholder="jazz, classical, lofi"></label></div><button type="submit" class="primary">방송국 검색</button></form><p role="status" data-radio-search-status>이름이나 국가·장르로 찾아보세요. 비워 두면 인기 방송을 찾아요.</p><div data-radio-results></div><p class="radio-hint">검색 결과는 Radio Browser의 공개 목록이에요. 일부 방송은 지역·형식·방송국 설정에 따라 재생되지 않을 수 있어요.</p><a href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">방송국 목록 · Radio Browser ↗</a></details><div class="radio-links"><a data-radio-homepage hidden target="_blank" rel="noopener noreferrer">선택한 방송국 원본 ↗</a><a href="https://radioparadise.com/listen/stream-links" target="_blank" rel="noopener noreferrer">방송 제공 · Radio Paradise ↗</a><a href="https://radio.garden/" target="_blank" rel="noopener noreferrer">Radio Garden에서 더 찾아보기 ↗</a></div></section>');
   const root=document.querySelector('#hq-radio-player'),select=root.querySelector('select');
   menu();
   select.value=prefs.station;select.disabled=!loaded;
