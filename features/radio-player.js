@@ -6,10 +6,8 @@
   {id:'rp-mellow',name:'Radio Paradise · Mellow Mix',description:'조용히 쉬거나 일할 때 듣는 채널',url:'https://stream.radioparadise.com/mellow-128'},
   {id:'bbc-world',name:'BBC World Service · 영어',description:'영국 영어 · 국제 뉴스와 인터뷰. 학습자 전용 방송은 아니에요.',lookup:{name:'BBC World Service',country:'GB'},match:/bbc.*world.*service/i},
   {id:'wbur',name:'WBUR · 미국 영어',description:'미국 영어 · 뉴스와 대화 중심의 공영 라디오',lookup:{name:'WBUR',country:'US'},match:/wbur/i},
-  {id:'rnz-national',name:'RNZ National · 뉴질랜드 영어',description:'뉴질랜드 영어 · 뉴스와 인터뷰로 듣기 연습',lookup:{name:'RNZ National',country:'NZ'},match:/rnz.*national|radio new zealand.*national/i},
   {id:'abc-national',name:'ABC Radio National · 호주 영어',description:'호주 영어 · 시사·문화·인터뷰',lookup:{name:'ABC Radio National',country:'AU'},match:/abc.*radio national|abc.*rn\b/i},
   {id:'yle-suomi',name:'Yle Radio Suomi · 핀란드어',description:'핀란드어 · 생활 이야기와 뉴스, 음악을 함께 듣는 채널',lookup:{name:'Yle Radio Suomi',country:'FI'},match:/yle.*radio suomi/i},
-  {id:'yle-radio1',name:'Yle Radio 1 · 핀란드어',description:'핀란드어 · 문화·대화·클래식. 모든 시간이 말하기 방송은 아니에요.',lookup:{name:'Yle Radio 1',country:'FI'},match:/yle.*radio\s*1/i},
   {id:'ylex',name:'YleX · 핀란드어와 음악',description:'핀란드어 진행과 음악을 함께 가볍게 듣는 채널',lookup:{name:'YleX',country:'FI'},match:/ylex/i}
  ];
  const key='radio-player-v1',ids=new Set(stations.map(s=>s.id)),builtins=new Set(ids),directory=window.lifeRadioDirectory;
