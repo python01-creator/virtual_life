@@ -33,7 +33,7 @@ body #workday-dialog .work-week-days span,body #workday-dialog .work-week-days s
 body #workday-dialog .work-week-days small{font-size:10px;line-height:1.65;color:#65725e}
 body #workday-dialog .work-week-days small:last-child:not(:first-child){margin-top:3px}
 body #workday-dialog form{display:grid;gap:14px}
-body #workday-dialog form label{display:grid;gap:6px;font-size:13px;line-height:1.5;color:#45513f}
+body #workday-dialog form label{margin:0;display:grid;gap:6px;font-size:13px;line-height:1.5;color:#45513f}
 body #workday-dialog input:not([type=checkbox]),body #workday-dialog select,body #workday-dialog textarea{width:100%;min-width:0;box-sizing:border-box;min-height:44px;padding:10px 12px;border:1px solid #d2dac9;border-radius:9px;background:#fffefb;color:#303a32;font-size:14px;line-height:1.5;font-family:inherit}
 body #workday-dialog label:has(input[type=checkbox]){display:block}
 body #workday-dialog #work-holiday-fields:not([hidden]){display:grid;gap:12px;padding:14px;border:1px solid #dce3d4;border-radius:12px;background:#f4f6ef}
@@ -55,3 +55,5 @@ body #workday-dialog .work-row p{font-size:13px;margin:4px 0}
  body #workday-dialog .work-week-days span,body #workday-dialog .work-week-days strong{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){body #workday-dialog *{transition:none!important}}
+
+body #workday-dialog form p{margin:0}
