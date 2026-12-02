@@ -1,0 +1,57 @@
+/* Attendance-only typography and spacing; does not affect room or other dialogs. */
+body #workday-dialog{color:#303a32;font-size:14px;line-height:1.6;letter-spacing:-.015em}
+body #workday-dialog h2{font-size:22px;line-height:1.35;font-weight:700;margin:0 36px 20px 0;letter-spacing:-.035em}
+body #workday-dialog h3{font-size:15px;line-height:1.45}
+body #workday-dialog p{overflow-wrap:anywhere}
+body #workday-dialog .work-note{font-size:12px;line-height:1.75;color:#626e60}
+body #workday-dialog .work-attendance{padding:18px 20px;gap:16px;border:1px solid #dce4d5;background:#f0f4ea;border-radius:14px}
+body #workday-dialog .work-attendance small{font-size:12px;color:#606f5e}
+body #workday-dialog .work-attendance strong{font-size:26px;line-height:1.35;letter-spacing:-.035em;margin-top:5px}
+body #workday-dialog .work-today-heading{font-size:12px;gap:8px;flex-wrap:wrap}
+body #workday-dialog #work-live-label{font-size:11px;padding:3px 8px;border-radius:6px;background:#fff9;color:#52664c}
+body #workday-dialog button{font-family:inherit;font-size:13px;font-weight:600;line-height:1.4;min-height:44px;padding:10px 14px;border-radius:10px;box-shadow:none;touch-action:manipulation}
+body #workday-dialog button.ghost{background:#fafbf7;border:1px solid #d8dfd0;color:#455440}
+body #workday-dialog button.primary{background:#526e48;color:#fff;border:1px solid #526e48}
+body #workday-dialog button:hover{filter:brightness(.97)}
+body #workday-dialog button:focus-visible,body #workday-dialog summary:focus-visible,body #workday-dialog input:focus-visible,body #workday-dialog select:focus-visible{outline:2px solid #638655;outline-offset:3px}
+body #workday-dialog .work-main-action{font-size:15px;min-height:46px;margin:12px 0}
+body #workday-dialog .work-quick-actions{gap:8px;margin:14px 0}
+body #workday-dialog .work-quick-actions button{font-size:12px;padding:10px 12px}
+body #workday-dialog .work-weekly{padding:18px 20px;margin:20px 0;border-radius:14px;border-color:#dce3d4;background:#f4f6ef}
+body #workday-dialog .work-week-heading>span{font-size:12px;color:#606d5b}
+body #workday-dialog .work-week-number{margin:14px 0 10px;gap:7px}
+body #workday-dialog .work-week-number strong{font-size:27px;line-height:1.3;letter-spacing:-.035em}
+body #workday-dialog .work-week-number span{font-size:12px;color:#65725e}
+body #workday-dialog .work-week-number small{font-size:12px;font-weight:600;color:#526849}
+body #workday-dialog #work-week-progress{height:10px;accent-color:#708b5d}
+body #workday-dialog #work-week-remaining{font-size:13px;margin:10px 0 6px}
+body #workday-dialog #work-week-credit{font-size:12px;line-height:1.7;color:#59694f;margin:6px 0 12px}
+body #workday-dialog summary{font-size:13px;font-weight:600;line-height:1.6;cursor:pointer;padding:10px 0;min-height:44px;box-sizing:border-box}
+body #workday-dialog .work-week-days{gap:4px;margin:12px 0}
+body #workday-dialog .work-week-days>div{padding:9px 2px}
+body #workday-dialog .work-week-days span,body #workday-dialog .work-week-days strong{font-size:11px;line-height:1.65}
+body #workday-dialog .work-week-days small{font-size:10px;line-height:1.65;color:#65725e}
+body #workday-dialog .work-week-days small:last-child:not(:first-child){margin-top:3px}
+body #workday-dialog form{display:grid;gap:14px}
+body #workday-dialog form label{display:grid;gap:6px;font-size:13px;line-height:1.5;color:#45513f}
+body #workday-dialog input:not([type=checkbox]),body #workday-dialog select,body #workday-dialog textarea{width:100%;min-width:0;box-sizing:border-box;min-height:44px;padding:10px 12px;border:1px solid #d2dac9;border-radius:9px;background:#fffefb;color:#303a32;font-size:14px;line-height:1.5;font-family:inherit}
+body #workday-dialog label:has(input[type=checkbox]){display:block}
+body #workday-dialog #work-holiday-fields:not([hidden]){display:grid;gap:12px;padding:14px;border:1px solid #dce3d4;border-radius:12px;background:#f4f6ef}
+body #workday-dialog #work-holiday-fields[hidden]{display:none}
+body #workday-dialog #work-leave-balance{font-size:12px;margin:0;padding:10px 12px;background:#f3f4ee;border-radius:8px;color:#58644f}
+body #workday-dialog [role=alert]:empty{display:none}
+body #workday-dialog [role=alert]{font-size:13px;color:#934237;margin:0}
+body #workday-dialog .work-status{font-size:12px;padding:10px 12px;border-radius:8px;background:#f0f4e9;color:#4d6444}
+body #workday-dialog .work-row{padding:12px 0;border-bottom:1px solid #e1e5da}
+body #workday-dialog .work-row p{font-size:13px;margin:4px 0}
+@media(max-width:480px){
+ body #workday-dialog{font-size:14px;padding:20px 16px;max-width:calc(100vw - 24px);box-sizing:border-box}
+ body #workday-dialog h2{font-size:20px;margin-bottom:16px}
+ body #workday-dialog .work-attendance,body #workday-dialog .work-weekly{padding:15px 13px}
+ body #workday-dialog .work-attendance strong{font-size:23px}
+ body #workday-dialog .work-week-number strong{font-size:25px}
+ body #workday-dialog .work-quick-actions button{flex:1 1 calc(50% - 8px)}
+ body #workday-dialog input:not([type=checkbox]),body #workday-dialog select,body #workday-dialog textarea{font-size:16px}
+ body #workday-dialog .work-week-days span,body #workday-dialog .work-week-days strong{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){body #workday-dialog *{transition:none!important}}
