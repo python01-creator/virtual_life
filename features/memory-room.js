@@ -130,8 +130,8 @@
   function tick(now){
    frame=0;if(!alive)return;if(!host.isConnected){destroy();return;}const dt=Math.min(.035,(now-last)/1000||0);last=now;
    if(!document.hidden){let moving=false;
-    if(held.size){let dx=(held.has('arrowright')||held.has('d')?1:0)-(held.has('arrowleft')||held.has('a')?1:0),dy=(held.has('arrowdown')||held.has('s')?1:0)-(held.has('arrowup')||held.has('w')?1:0);const length=Math.hypot(dx,dy)||1,speed=210*dt;dx=dx/length*speed;dy=dy/length*speed;if(free(pos.x+dx,pos.y))pos.x+=dx;if(free(pos.x,pos.y+dy))pos.y+=dy;moving=!!(dx||dy);}
-    else if(route.length){const next=route[0],dx=next.x-pos.x,dy=next.y-pos.y,d=Math.hypot(dx,dy),step=430*dt;if(d<=step){pos={x:next.x,y:next.y};route.shift();}else{pos.x+=dx/d*step;pos.y+=dy/d*step;}moving=true;if(!route.length){target.hidden=true;const done=afterMove;afterMove=null;done?.();}}
+    if(held.size){let dx=(held.has('arrowright')||held.has('d')?1:0)-(held.has('arrowleft')||held.has('a')?1:0),dy=(held.has('arrowdown')||held.has('s')?1:0)-(held.has('arrowup')||held.has('w')?1:0);const length=Math.hypot(dx,dy)||1,speed=275*dt;dx=dx/length*speed;dy=dy/length*speed;if(free(pos.x+dx,pos.y))pos.x+=dx;if(free(pos.x,pos.y+dy))pos.y+=dy;moving=!!(dx||dy);}
+    else if(route.length){const next=route[0],dx=next.x-pos.x,dy=next.y-pos.y,d=Math.hypot(dx,dy),step=560*dt;if(d<=step){pos={x:next.x,y:next.y};route.shift();}else{pos.x+=dx/d*step;pos.y+=dy/d*step;}moving=true;if(!route.length){target.hidden=true;const done=afterMove;afterMove=null;done?.();}}
     visitor.classList.toggle('is-walking',moving&&!!(held.size||route.length)&&!reduced.matches);if(moving)update();
    }if(held.size||route.length)frame=requestAnimationFrame(tick);
   }return destroy;
