@@ -9,7 +9,44 @@
  const taskHints=['오늘 해야 할 일 1','오늘 해야 할 일 2','오늘 해야 할 일 3'];let migratedExamples=false;
  function migrateExamples(){const defaults=['오늘 가장 중요한 일','한국사 공부 25분','나를 위한 작은 일'];if(state.tasks.length===3&&state.tasks.every((t,i)=>!t.done&&t.text===defaults[i])){state.tasks=state.tasks.map(t=>({...t,text:''}));migratedExamples=true;save();}}
  Promise.resolve(window.lifeAppReady).then(()=>{if(migratedExamples)save();}).catch(()=>{});
- function renderThree(){migrateExamples();for(const el of document.querySelectorAll('[data-simple-tasks],#side-tasks')){el.replaceChildren();state.tasks.slice(0,3).forEach((t,i)=>{const row=document.createElement('label');row.className='task'+(t.done?' done':'');const check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.setAttribute('aria-label','할 일 '+(i+1)+' 완료');const input=document.createElement('input');input.type='text';input.value=t.text||'';input.maxLength=160;input.placeholder=taskHints[i];input.setAttribute('aria-label','할 일 '+(i+1));check.onchange=()=>{const completed=check.checked;t.done=completed;save();renderThree();if(completed)window.lifeGrowthReward?.('task',localDay()+':'+i,'할 일 완료');};input.oninput=()=>{t.text=input.value;save();};row.append(check,input);el.append(row);});}const n=state.tasks.filter(t=>t.done).length;const p=document.querySelector('#progress'),c=document.querySelector('#task-count');if(p)p.style.width=n/3*100+'%';if(c)c.textContent=n+' / 3 완료';document.querySelectorAll('[data-simple-count]').forEach(el=>el.textContent=n+' / 3 완료');}
+ function renderThree(){migrateExamples();for(const el of document.querySelectorAll('[data-simple-tasks],#side-tasks')){el.replaceChildren();state.tasks.slice(0,3).forEach((t,i)=>{const row=document.createElement('label');row.className='task'+(t.done?' done':'');const check=document.createElement('input');check.type='checkbox';check.checked=!!t.done;check.setAttribute('aria-label','할 일 '+(i+1)+' 완료');const input=document.createElement('input');input.type='text';input.value=t.text||'';input.maxLength=160;input.placeholder=taskHints[i];input.setAttribute('aria-label','할 일 '+(i+1));check.onchange=()=>{const completed=check.checked;t.done=completed;save();renderThree();if(completed)window.lifeGrowthReward?.('task',localDay()+':'+i,'할 일 완료');};input.oninput=()=>{t.text=input.value;save();updateWeeklyTransfer();};row.append(check,input);el.append(row);});}const n=state.tasks.filter(t=>t.done).length;const p=document.querySelector('#progress'),c=document.querySelector('#task-count');if(p)p.style.width=n/3*100+'%';if(c)c.textContent=n+' / 3 완료';document.querySelectorAll('[data-simple-count]').forEach(el=>el.textContent=n+' / 3 완료');renderWeeklyTasks();}
+ function updateWeeklyTransfer(){
+  const transfer=document.querySelector('[data-weekly-transfer]');
+  if(transfer)transfer.disabled=!state.tasks.some(task=>!task.done&&task.text.trim());
+ }
+ function renderWeeklyTasks(focusTask){
+  const pending=document.querySelector('[data-weekly-pending]');
+  if(!pending)return;
+  const completed=document.querySelector('[data-weekly-completed]');
+  const details=completed.closest('details');
+  pending.replaceChildren();
+  completed.replaceChildren();
+  let focus;
+  for(const task of state.weeklyTasks){
+   const row=document.createElement('label');
+   row.className='task'+(task.done?' done':'');
+   const check=document.createElement('input');
+   check.type='checkbox';
+   check.checked=task.done;
+   check.setAttribute('aria-label',task.text+' 완료');
+   check.onchange=()=>{
+    task.done=check.checked;
+    save();
+    if(task.done)details.open=true;
+    renderWeeklyTasks(task);
+   };
+   const label=document.createElement('span');
+   label.textContent=task.text;
+   row.append(check,label);
+   (task.done?completed:pending).append(row);
+   if(task===focusTask)focus=check;
+  }
+  document.querySelector('[data-weekly-empty]').hidden=!!pending.childElementCount;
+  details.hidden=!completed.childElementCount;
+  details.querySelector('summary').textContent='완료한 할 일 '+completed.childElementCount+'개';
+  updateWeeklyTransfer();
+  focus?.focus();
+ }
  function eventTime(event){if(event.allDay)return '하루 종일';const date=new Date(event.start);return Number.isNaN(date.getTime())?'시간 미정':date.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});}
  function renderTodayCalendar(){const target=document.querySelector('[data-today-calendar]');if(!target)return;const cal=window.lifeCalendar?.snapshot();if(!cal){target.innerHTML='<p class="today-empty">캘린더를 준비하고 있어요.</p>';return;}if(!cal.configured){target.innerHTML='<p class="today-empty">Google 캘린더 연결 설정이 아직 필요해요.</p><button class="ghost" data-today-open-calendar>연결 옵션 보기</button>';}
  else if(!cal.connected){target.innerHTML='<p class="today-empty">캘린더를 연결하면 오늘 일정이 여기에 보여요.</p><button class="ghost" data-today-open-calendar>Google 캘린더 연결</button>';}
@@ -18,7 +55,27 @@
  else target.innerHTML=cal.events.map(event=>`<article class="today-event"><time>${lifeText(eventTime(event))}</time><div><strong>${lifeText(event.title)}</strong>${event.location?`<small>${lifeText(event.location)}</small>`:''}</div></article>`).join('')+'<button class="ghost" data-today-open-calendar>달력 전체 보기</button>';
  target.querySelector('[data-today-open-calendar]')?.addEventListener('click',()=>window.lifeCalendar.open());}
  function renderTodayStudy(){const target=document.querySelector('[data-today-study]');if(!target)return;const date=window.StudyDiaryCore?.day?.()||localDay(),text=window.lifeStudy?.get?.(date)?.trim();target.innerHTML=text?`<div class="today-study-text">${lifeText(text)}</div><button class="ghost" data-today-open-study>공부 목표 수정</button>`:'<p class="today-empty">오늘의 공부 목표를 아직 적지 않았어요.</p><button class="ghost" data-today-open-study>공부 목표 적기</button>';target.querySelector('[data-today-open-study]').onclick=()=>window.lifeStudy?.open?.(date)||openPanel('study');}
- function simpleToday(){document.querySelectorAll('dialog[open]').forEach(d=>d.close());const content=document.querySelector('#panel-content');content.innerHTML='<div class="eyebrow">TODAY · 한눈에 보기</div><h2>오늘의 하루</h2><p>일정과 할 일, 공부 목표를 한곳에서 확인해요.</p><div class="today-dashboard"><section><h3>▦ 오늘 일정</h3><div data-today-calendar></div></section><section><h3>✓ 오늘 할 일</h3><div data-simple-tasks></div><p class="task-count" data-simple-count></p></section><section><h3>▥ 공부 목표</h3><div data-today-study></div></section></div>';renderThree();renderTodayCalendar();renderTodayStudy();keys.clear();document.querySelector('#panel').showModal();window.lifeCalendar?.refreshToday();}
+ function simpleToday(){document.querySelectorAll('dialog[open]').forEach(d=>d.close());const content=document.querySelector('#panel-content');content.innerHTML='<div class="eyebrow">TODAY · 한눈에 보기</div><h2>오늘의 하루</h2><p>일정과 할 일, 공부 목표를 한곳에서 확인해요.</p><div class="today-dashboard"><section><h3>▦ 오늘 일정</h3><div data-today-calendar></div></section><section><h3>✓ 오늘 할 일</h3><div data-simple-tasks></div><p class="task-count" data-simple-count></p><button type="button" class="ghost" data-weekly-transfer>미완료 항목을 이번 주로 옮기기</button></section><section class="weekly-tasks"><h3>✓ 이번 주 할 일</h3><p class="today-empty" data-weekly-empty>아직 남은 할 일이 없어요.</p><div data-weekly-pending></div><form><input name="task" aria-label="이번 주 새 할 일" placeholder="이번 주에 할 일" maxlength="160" required><button class="ghost" type="submit">추가</button></form><details hidden><summary></summary><div data-weekly-completed></div></details></section><section><h3>▥ 공부 목표</h3><div data-today-study></div></section></div>';
+  content.querySelector('[data-weekly-transfer]').onclick=()=>{
+   rollover();
+   const count=moveUnfinishedToWeek();
+   if(!count)return;
+   save();
+   renderThree();
+   toast(count+'개를 이번 주 할 일로 옮겼어요.');
+  };
+  const form=content.querySelector('.weekly-tasks form');
+  form.onsubmit=event=>{
+   event.preventDefault();
+   const input=form.elements.task,text=input.value.trim();
+   if(!text)return;
+   state.weeklyTasks.push({text,done:false});
+   save();
+   form.reset();
+   renderWeeklyTasks();
+   input.focus();
+  };
+  renderThree();renderTodayCalendar();renderTodayStudy();keys.clear();document.querySelector('#panel').showModal();window.lifeCalendar?.refreshToday();}
  window.lifeSimpleToday={render:renderThree,open:simpleToday};renderTasks=renderThree;const panelBase=openPanel;openPanel=function(k){if(k==='today')return simpleToday();return panelBase(k);};document.querySelectorAll('.quick [data-open]').forEach(b=>b.onclick=e=>{e.preventDefault();openPanel(b.dataset.open);});renderThree();
  const board=document.createElement('button');board.className='today-board-hit';board.setAttribute('aria-label','TODAY 보드 · 세 가지 할 일');board.title='TODAY · 오늘 할 일 3개';board.onclick=simpleToday;wrap.append(board);
  let furnitureMotion;
@@ -214,7 +271,7 @@
  wasFocusing=focusing;
 const sofa=objects.find(o=>o.id==='rest');speaker.hidden=roomEditing||roomPrefs.activeSpace!=='current'||(window.lifeInterior?.scene()??'study')!=='study'||window.lifeStaticFurniture?.isHidden('rest');table.hidden=speaker.hidden;if(sofa&&!speaker.hidden){table.style.left=(sofa.x+sofa.w/2-53)/9.6+'%';table.style.top=Math.min(roomWalkBottom()-32,sofa.y+sofa.h+11)/6.5+'%';const x=sofa.x+sofa.w+47<=895?sofa.x+sofa.w+9:sofa.x-43;speaker.style.left=x/9.6+'%';speaker.style.top=(sofa.y+14)/6.5+'%';}const home=roomPrefs.activeSpace!=='dream'&&roomPrefs.activeSpace!=='office';board.hidden=!home||roomEditing;if(home){roomTransform('board');rect(116,110,120,91,'#8c6b4b');rect(122,116,108,79,'#bb9466');[[134,126,'#f8ecc3'],[171,130,'#dce0b5'],[147,162,'#ead3ba'],[195,162,'#f0e5cc']].forEach(([x,y,c])=>{rect(x,y,24,25,c);rect(x+10,y-2,4,4,'#b16c58');rect(x+4,y+9,15,2,'#b8aa8a');});label('TODAY',176,222);if(night)rect(116,110,120,91,'#28314965');ctx.restore();}if(target){ctx.strokeStyle='#8b9f75';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(target.x,target.y,12,5,0,0,Math.PI*2);ctx.stroke();}return result;};
  window.addEventListener('life-calendar-change',renderTodayCalendar);window.addEventListener('life-study-saved',renderTodayStudy);
- const style=document.createElement('style');style.textContent='.today-board-hit{position:absolute;left:12.08%;top:16.92%;width:12.5%;height:14%;border:2px solid transparent;border-radius:5px;background:transparent;cursor:pointer}.today-board-hit:hover,.today-board-hit:focus-visible{border-color:#fff0b0;outline:none}.today-board-hit[hidden]{display:none}.today-dashboard{display:grid;gap:14px;margin-top:22px}.today-dashboard>section{background:#f1f2e8;border:1px solid #dfe3d5;border-radius:15px;padding:17px}.today-dashboard h3{font-size:14px;margin:0 0 12px;color:#52624d}.today-dashboard [data-simple-tasks]{margin:0}.today-dashboard [data-simple-tasks] .task{gap:12px;margin:12px 0}.today-dashboard [data-simple-tasks] input[type=text]{font-size:14px;padding:9px 0}.today-event{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:10px 0;border-top:1px solid #dce0d1}.today-event:first-child{border-top:0}.today-event time,.today-event small{font-size:11px;color:#74806d}.today-event strong,.today-event small{display:block}.today-event small{margin-top:4px}.today-empty{font-size:12px!important;margin:5px 0 12px!important}.today-study-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-size:13px;margin-bottom:12px;max-height:150px;overflow:auto}';document.head.append(style);
+ const style=document.createElement('style');style.textContent='.today-board-hit{position:absolute;left:12.08%;top:16.92%;width:12.5%;height:14%;border:2px solid transparent;border-radius:5px;background:transparent;cursor:pointer}.today-board-hit:hover,.today-board-hit:focus-visible{border-color:#fff0b0;outline:none}.today-board-hit[hidden]{display:none}.today-dashboard{display:grid;gap:14px;margin-top:22px}.today-dashboard>section{background:#f1f2e8;border:1px solid #dfe3d5;border-radius:15px;padding:17px}.weekly-tasks form{display:flex;gap:8px;margin:12px 0}.weekly-tasks form input{flex:1;min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px}.weekly-tasks .task span{overflow-wrap:anywhere}.weekly-tasks summary{cursor:pointer}.weekly-tasks [hidden]{display:none}.today-dashboard h3{font-size:14px;margin:0 0 12px;color:#52624d}.today-dashboard [data-simple-tasks]{margin:0}.today-dashboard [data-simple-tasks] .task{gap:12px;margin:12px 0}.today-dashboard [data-simple-tasks] input[type=text]{font-size:14px;padding:9px 0}.today-event{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:10px 0;border-top:1px solid #dce0d1}.today-event:first-child{border-top:0}.today-event time,.today-event small{font-size:11px;color:#74806d}.today-event strong,.today-event small{display:block}.today-event small{margin-top:4px}.today-empty{font-size:12px!important;margin:5px 0 12px!important}.today-study-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-size:13px;margin-bottom:12px;max-height:150px;overflow:auto}';document.head.append(style);
 })();
 
 
