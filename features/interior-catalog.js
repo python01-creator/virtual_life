@@ -141,7 +141,13 @@
   const visible=new Set();
   for(const desk of desks){
    const key=desk.id,spec=desk.standard?desk:specs[desk.type];
-   const x=desk.x+spec.w/2,y=Math.min(roomWalkBottom()-8,desk.id==='study'?desk.y+99:desk.y+spec.h+10);
+   // The original study and focus chairs are already painted on the room canvas.
+   const builtInSeat=desk.standard&&{
+    study:{x:52,y:99,left:28,top:48,w:49,h:46},
+    focus:{x:89,y:105,left:60,top:87,w:57,h:48}
+   }[key];
+   const x=desk.x+(builtInSeat?.x??spec.w/2);
+   const y=Math.min(roomWalkBottom()-8,desk.y+(builtInSeat?.y??spec.h+10));
    visible.add(key);
    let chair=chairs.get(key);
    if(!chair){
@@ -152,8 +158,11 @@
     chairs.set(key,chair);
    }
    chair.hidden=roomEditing;
-   chair.style.left=(x-17)/9.6+'%';
-   chair.style.top=(y-27)/6.5+'%';
+   chair.classList.toggle('has-canvas-art',Boolean(builtInSeat));
+   chair.style.left=(builtInSeat?desk.x+builtInSeat.left:x-17)/9.6+'%';
+   chair.style.top=(builtInSeat?desk.y+builtInSeat.top:y-27)/6.5+'%';
+   chair.style.width=builtInSeat?builtInSeat.w/9.6+'%':'';
+   chair.style.height=builtInSeat?builtInSeat.h/6.5+'%':'';
    const seatedHere=()=>occupiedChair===chair&&['chair','study-chair'].includes(posture);
    const label=desk.standard?(desk.label||desk.id):spec.name;
    chair.setAttribute('aria-label',label+' · '+(seatedHere()?'의자에서 일어나기':'의자에 앉기'));
@@ -178,7 +187,7 @@
  const chairStyle=document.createElement('style');
  chairStyle.textContent=`
  .canvas-wrap>.hq-desk-chair{position:absolute;z-index:4;width:3.55%;height:5.1%;min-width:0;min-height:0;padding:0;border:0;background:transparent;cursor:pointer}
- .hq-desk-chair::before,.hq-desk-chair::after{content:'';position:absolute;left:12%;right:12%;border:1px solid #647460;background:#98aa8d}
+ .hq-desk-chair:not(.has-canvas-art)::before,.hq-desk-chair:not(.has-canvas-art)::after{content:'';position:absolute;left:12%;right:12%;border:1px solid #647460;background:#98aa8d}
  .hq-desk-chair::before{top:2%;height:57%;border-radius:30% 30% 18% 18%}
  .hq-desk-chair::after{top:52%;height:25%;border-radius:24%;box-shadow:0 3px 0 #76634e}
  .hq-desk-chair:is(:focus-visible,[aria-pressed="true"]){outline:2px solid #f4df9a;border-radius:6px}
