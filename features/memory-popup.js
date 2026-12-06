@@ -21,7 +21,8 @@
   if(header.querySelector('#memory-name-edit'))return;
   const actions=document.createElement('div');actions.className='memory-header-actions';
   const edit=document.createElement('button');edit.type='button';edit.id='memory-name-edit';edit.className='ghost';edit.textContent='공간 이름 편집';
-  const add=header.querySelector('#life-add');actions.append(edit);if(add){add.textContent='＋ 기록 남기기';actions.append(add);}header.append(actions);
+  header.querySelector('#life-add')?.remove();
+  actions.append(edit);header.append(actions);
   edit.onclick=()=>{
    const form=document.createElement('form');form.className='memory-name-form';
    form.innerHTML='<input name="name" aria-label="공간 이름" maxlength="20" required autocomplete="off"><div class="memory-name-actions"><button class="primary" type="submit">저장</button><button class="ghost" type="button" data-memory-cancel>취소</button></div><p class="save-state" role="status"></p>';

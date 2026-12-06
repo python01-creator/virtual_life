@@ -95,8 +95,8 @@
   function closeNote(){stopLights();note.hidden=true;scene.classList.remove('is-greeting');for(const light of lights)light.el.style.opacity='0';}
   function meet(){
    scene.classList.add('is-greeting');avatar.src='./assets/avatar-cute-sit.webp';
-   note.innerHTML='<button type="button" class="memory-room-note-close" aria-label="만나기 창 닫기">×</button><h3></h3><p>함께 쉬는 동안, 소중한 마음을 담은 별이 반짝여요.</p><div class="actions"><button type="button" class="primary" data-memory-letter>편지 남기기</button><button type="button" class="ghost" data-memory-browse>추억 펼치기</button></div>';
-   note.querySelector('h3').textContent=options.name;note.querySelector('.memory-room-note-close').onclick=closeNote;note.querySelector('[data-memory-letter]').onclick=options.onLetter;note.querySelector('[data-memory-browse]').onclick=()=>{closeNote();options.onBrowse();};note.hidden=false;startLights();
+   note.innerHTML='<button type="button" class="memory-room-note-close" aria-label="만나기 창 닫기">×</button><h3></h3><p>함께 쉬는 동안, 소중한 마음을 담은 별이 반짝여요.</p><div class="actions"><button type="button" class="ghost" data-memory-browse>추억 펼치기</button></div>';
+   note.querySelector('h3').textContent=options.name;note.querySelector('.memory-room-note-close').onclick=closeNote;note.querySelector('[data-memory-browse]').onclick=()=>{closeNote();options.onBrowse();};note.hidden=false;startLights();
   }
   const tray=document.createElement('div');tray.className='memory-offering-tray';tray.setAttribute('aria-hidden','true');for(const item of (options.offerings||[]).slice(0,6)){const icon=document.createElement('span');icon.textContent=offeringKinds[item.kind]||offeringKinds.keepsake;tray.append(icon);}scene.append(tray);
   const furniture=[
