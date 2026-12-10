@@ -91,8 +91,7 @@
  const clock=t=>new Date(t).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'});
  const leaveBadge=date=>{const h=data.holidayByDate[date];return h&&['holiday','anniversary'].includes(h.type)?'<small>'+esc(h.name||({holiday:'공휴일',anniversary:'창립기념일'}[h.type]))+'</small>':data.leaveByDate[date]===1?'<small>연차</small>':data.leaveByDate[date]===.5?'<small>반차</small>':data.leaveByDate[date]===.25?'<small>반반차 · 2시간</small>':'';};
  function weeklyLeave(week){
-  const end=Math.min(week+7*C.day,C.startDay(Date.now())+C.day);
-  return C.holidayCredit(data.holidayByDate,data.leaveByDate,week,end);
+  return C.holidayCredit(data.holidayByDate,data.leaveByDate,week,week+7*C.day);
  }
  function historyMarkup(now){
   const current=C.weekStart(now);
@@ -120,7 +119,7 @@
  function leaveSettings(){
   correcting=true;
   dialog.innerHTML=`<h2>휴가·휴무 관리</h2>
-   <p class="work-note">연차 8시간 · 반차 4시간 · 반반차 2시간. 공휴일·창립기념일은 연차를 차감하지 않아요. 평일에만 설정한 인정시간을 해당 날짜부터 주간 목표에 더해요. 실제 근무시간은 그대로예요.</p>
+   <p class="work-note">연차 8시간 · 반차 4시간 · 반반차 2시간. 공휴일·창립기념일은 연차를 차감하지 않아요. 주간 목표에는 월요일부터 일요일까지 등록한 휴가와 평일 휴무의 인정시간을 더해요. 실제 근무시간은 그대로예요.</p>
    <form id="work-leave-form">
     <label>날짜<input name="date" type="date" required value="${C.dateKey(Date.now())}"></label>
     <label>휴가<select name="leave"><option value="0">없음</option><option value="1">연차 1일</option><option value="0.5">반차 0.5일 · 4시간</option><option value="0.25">반반차 0.25일 · 2시간</option><option value="holiday">공휴일</option><option value="anniversary">창립기념일</option></select></label>
