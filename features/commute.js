@@ -21,7 +21,7 @@
  function inWindow(){const d=new Date(),t=d.toTimeString().slice(0,5);return d.getDay()>0&&d.getDay()<6&&(mode==='out'?t>=(prefs.start||'08:00')&&t<=(prefs.end||'10:00'):t>=(prefs.return||'18:00')&&t<='23:59');}
  function render(){
   const configured=prefs.home&&prefs.work;
-  window.lifeShow(`<section id="commute-panel"><h2>출퇴근길</h2><div class="commute-tabs"><button type="button" data-mode="out" aria-pressed="${mode==='out'}">출근</button><button type="button" data-mode="back" aria-pressed="${mode==='back'}">퇴근</button></div>${configured?`<h3>${esc(station())} → ${esc(destination())}</h3><p>출발역 도착정보 · 환승 이후 시간은 포함하지 않아요.</p><div id="commute-results" aria-live="polite">실시간 정보를 확인하려면 새로고침을 눌러 주세요.</div><button type="button" id="commute-refresh">도착정보 새로고침</button><a target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/?sName=${encodeURIComponent(station()+'역')}&amp;eName=${encodeURIComponent(destination()+'역')}&amp;target=traffic">카카오맵에서 경로 보기 ↗</a>`:'<p>집과 회사에서 이용하는 역을 저장해 주세요.</p>'}<details ${configured?'':'open'}><summary>내 경로·시간 설정</summary><form id="commute-form"><label>집 근처 역<input name="home" maxlength="30" required value="${esc(prefs.home)}" placeholder="역 이름"></label><label>회사 근처 역<input name="work" maxlength="30" required value="${esc(prefs.work)}" placeholder="역 이름"></label><label>출근 시작<input name="start" type="time" required value="${esc(prefs.start||'08:00')}"></label><label>출근 종료<input name="end" type="time" required value="${esc(prefs.end||'10:00')}"></label><label>퇴근 시작<input name="return" type="time" required value="${esc(prefs.return||'18:00')}"></label><label>출근 방향 필터 (선택)<input name="outToward" maxlength="40" value="${esc(prefs.outToward)}" placeholder="다음 역 이름 등"></label><label>퇴근 방향 필터 (선택)<input name="backToward" maxlength="40" value="${esc(prefs.backToward)}" placeholder="다음 역 이름 등"></label><button type="submit">내 경로 저장</button><span id="commute-save" role="status"></span></form></details><p class="commute-note">평일 설정 시간에는 이 창을 보는 동안 1분마다 갱신해요. 위치정보는 사용하지 않아요. 앱을 닫으면 조회도 멈춰요.</p></section>`);
+  window.lifeShow(`<section id="commute-panel"><h2>출퇴근길</h2><div class="commute-tabs"><button type="button" data-mode="out" aria-pressed="${mode==='out'}">출근</button><button type="button" data-mode="back" aria-pressed="${mode==='back'}">퇴근</button></div>${configured?`<h3>${esc(station())} → ${esc(destination())}</h3><p>출발역에 다음으로 도착할 열차 최대 2대</p><div id="commute-results" aria-live="polite">실시간 정보를 확인하려면 새로고침을 눌러 주세요.</div><button type="button" id="commute-refresh">도착정보 새로고침</button><a target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/?sName=${encodeURIComponent(station()+'역')}&amp;eName=${encodeURIComponent(destination()+'역')}&amp;target=traffic">카카오맵에서 경로 보기 ↗</a>`:'<p>집과 회사에서 이용하는 역을 저장해 주세요.</p>'}<details ${configured?'':'open'}><summary>내 경로·시간 설정</summary><form id="commute-form"><label>집 근처 역<input name="home" maxlength="30" required value="${esc(prefs.home)}" placeholder="역 이름"></label><label>회사 근처 역<input name="work" maxlength="30" required value="${esc(prefs.work)}" placeholder="역 이름"></label><label>출근 시작<input name="start" type="time" required value="${esc(prefs.start||'08:00')}"></label><label>출근 종료<input name="end" type="time" required value="${esc(prefs.end||'10:00')}"></label><label>퇴근 시작<input name="return" type="time" required value="${esc(prefs.return||'18:00')}"></label><label>출근 방향 필터 (선택)<input name="outToward" maxlength="40" value="${esc(prefs.outToward)}" placeholder="다음 역 이름 등"></label><label>퇴근 방향 필터 (선택)<input name="backToward" maxlength="40" value="${esc(prefs.backToward)}" placeholder="다음 역 이름 등"></label><button type="submit">내 경로 저장</button><span id="commute-save" role="status"></span></form></details><p class="commute-note">평일 설정 시간에는 이 창을 보는 동안 1분마다 갱신해요. 위치정보는 사용하지 않아요. 앱을 닫으면 조회도 멈춰요.</p></section>`);
   document.querySelectorAll('#commute-panel [data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
   document.getElementById('commute-refresh')?.addEventListener('click',refresh);
   document.getElementById('commute-form').onsubmit=async e=>{
@@ -47,13 +47,26 @@
    }
    autoAvailable=true;
    const filter=prefs[mode==='out'?'outToward':'backToward']?.trim();
-   const rows=(result.arrivals||[]).filter(r=>!filter||r.toward.includes(filter));
-   box.innerHTML=`<p>${filter?'선택한 방향':'양방향 정보 · 탑승 방향을 확인해 주세요.'}</p>`+(rows.length?rows.slice(0,8).map(r=>{
-    const received=Date.parse(String(r.receivedAt).replace(' ','T')+'+09:00'),age=(Date.now()-received)/1000;
-    const seconds=Number(r.seconds)-Math.max(0,age),fresh=Number.isFinite(age)&&age>=-30&&age<=120;
-    const time=fresh&&r.seconds>0&&seconds>0?`약 ${Math.ceil(seconds/60)}분 후`:esc(r.message||'도착시간 미제공');
-    return `<article><strong>${esc(r.toward)}</strong><p>${time}${fresh?'':' · 오래된 정보일 수 있어요'}</p></article>`;
-   }).join(''):'<p>해당 방향의 도착정보가 없어요. 방향 필터나 운행시간을 확인해 주세요.</p>')+'<small>조회 '+esc(new Date().toLocaleTimeString('ko-KR'))+' · 서울 열린데이터광장</small>';
+   const now=Date.now();
+   const clock=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'});
+   const rows=(result.arrivals||[]).filter(r=>!filter||r.toward?.includes(filter)).map(train=>{
+    const stamp=String(train.receivedAt||'').replace(' ','T');
+    const received=Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp)?stamp:stamp+'+09:00');
+    const age=(now-received)/1000;
+    const fresh=Number.isFinite(age)&&age>=-30&&age<=120;
+    const seconds=Number(train.seconds)-Math.max(0,age);
+    const arriving=fresh&&['0','1'].includes(String(train.arrivalCode));
+    const remaining=arriving?0:fresh&&seconds>0?seconds:Infinity;
+    return {train,arriving,remaining,fresh};
+   }).filter(row=>String(row.train.arrivalCode)!=='2')
+    .sort((a,b)=>(a.remaining===b.remaining?Number(b.fresh)-Number(a.fresh):a.remaining-b.remaining))
+    .slice(0,2);
+   box.innerHTML=`<p>${filter?'선택한 방향':'양방향 정보 · 탑승 방향을 확인해 주세요.'}</p>`+(rows.length?rows.map(({train,arriving,remaining,fresh})=>{
+    const time=arriving?esc(train.message||'곧 도착'):Number.isFinite(remaining)
+     ?`약 ${Math.ceil(remaining/60)}분 후 · ${clock.format(now+remaining*1000)} 도착 예정`
+     :esc(train.message||'도착시간 미제공');
+    return `<article><strong>${esc(train.toward)}</strong><p>${time}${fresh?'':' · 오래된 정보일 수 있어요'}</p></article>`;
+   }).join(''):'<p>해당 방향의 도착정보가 없어요. 방향 필터나 운행시간을 확인해 주세요.</p>')+'<small>조회 '+esc(clock.format(now))+' · 서울 열린데이터광장</small>';
   }catch{if(active()&&results()===box)box.textContent='연결하지 못했어요. 다시 확인해 주세요.';}finally{if(request===box)request=null;}
  }
  async function open(){
