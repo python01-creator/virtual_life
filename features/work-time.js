@@ -78,7 +78,7 @@
  #workday-dialog .work-history-nav { display:flex;align-items:center;justify-content:space-between;gap:6px;margin:12px 0;font-size:12px;text-align:center; }
  #workday-dialog .work-history-nav button { min-height:44px;font-size:12px; }
  #workday-dialog .work-history-nav button:disabled { opacity:.45; }
- #workday-dialog .work-time-fields label[hidden] { display:none; }
+ #workday-dialog #work-leave-allowance[hidden], #workday-dialog .work-time-fields label[hidden] { display:none; }
  `;
  document.head.append(simpleStyle);
  let viewState='', historyWeek=null;
@@ -116,23 +116,51 @@
      ${shifts.map(row=>`<article class="work-row"><p>출근 ${clock(row.start)} → 퇴근 ${clock(row.end)}${row.mode==='remote'?' · 재택':''}</p>${row.note?'<p class="work-note">'+esc(row.note)+'</p>':''}<button class="ghost" data-correct="${esc(row.id)}">시간 수정</button></article>`).join('')}</details>`;
    }).join('')}`;
  }
+ function annualLeaveDates(start,end,source){
+  const first=dateStamp(start),last=dateStamp(end);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||
+     !Number.isFinite(first)||!Number.isFinite(last)||C.dateKey(first)!==start||C.dateKey(last)!==end||last<first)return null;
+  const eligible=[];
+  for(let stamp=first;stamp<=last;stamp+=C.day){
+   const date=C.dateKey(stamp);
+   if(stamp-C.weekStart(stamp)>=5*C.day||source.leaveByDate[date]||source.holidayByDate[date])continue;
+   eligible.push(date);
+  }
+  return eligible;
+ }
  function leaveSettings(){
   correcting=true;
   dialog.innerHTML=`<h2>휴가·휴무 관리</h2>
    <p class="work-note">연차 8시간 · 반차 4시간 · 반반차 2시간. 공휴일·창립기념일은 연차를 차감하지 않아요. 주간 목표에는 월요일부터 일요일까지 등록한 휴가와 평일 휴무의 인정시간을 더해요. 실제 근무시간은 그대로예요.</p>
    <form id="work-leave-form">
-    <label>날짜<input name="date" type="date" required value="${C.dateKey(Date.now())}"></label>
+    <label>날짜 · 기간 시작일<input name="date" type="date" required value="${C.dateKey(Date.now())}"></label>
     <label>휴가<select name="leave"><option value="0">없음</option><option value="1">연차 1일</option><option value="0.5">반차 0.5일 · 4시간</option><option value="0.25">반반차 0.25일 · 2시간</option><option value="holiday">공휴일</option><option value="anniversary">창립기념일</option></select></label>
+    <div id="work-leave-range" hidden>
+     <label>종료일 (선택)<input name="endDate" type="date"></label>
+     <p class="work-note">종료일을 고르면 주말과 이미 등록된 휴가·휴무를 제외하고 연차를 저장해요.</p>
+    </div>
     <div id="work-holiday-fields" hidden><label>휴무 이름 (선택)<input name="holidayName" maxlength="40" placeholder="예: 창립기념일, 대체공휴일"></label><label>주간 목표 인정시간<input name="holidayHours" type="number" min="0" max="8" step="0.5" value="8"></label><p class="work-note">회사 기준에 맞게 조정해 주세요. 0시간으로 기록만 남길 수도 있어요. 같은 날 연차와 휴무는 중복 등록하지 않아요.</p></div>
-    <label>올해 부여받은 연차 (일, 선택)<input name="allowance" type="number" min="0" step="0.25" inputmode="decimal"></label>
+    <label id="work-leave-allowance">해당 연도 부여받은 연차 (일, 선택)<input name="allowance" type="number" min="0" step="0.25" inputmode="decimal"></label>
     <p id="work-leave-balance"></p>
     <p id="work-leave-error" role="alert"></p>
     <button class="primary">저장</button>
     <button type="button" class="ghost" id="work-leave-back">돌아가기</button>
    </form>`;
-  const form=dialog.querySelector('form'),{date,leave,allowance}=form.elements;
+  const form=dialog.querySelector('form'),  {date,leave,endDate,allowance}=form.elements;
+  const range=form.querySelector('#work-leave-range');
+  const allowanceLabel=form.querySelector('#work-leave-allowance');
+  const balanceText=form.querySelector('#work-leave-balance');
+  const isRange=()=>!endDate.disabled&&!!endDate.value;
   const balance=()=>{
    if(!date.value)return;
+   range.hidden=endDate.disabled=leave.value!=='1';
+   endDate.min=date.value;
+   allowanceLabel.hidden=allowance.disabled=isRange();
+   if(isRange()){
+    const dates=annualLeaveDates(date.value,endDate.value,data);
+    balanceText.textContent=dates?'등록할 연차 '+dates.length+'일':'종료일은 시작일과 같거나 그 이후로 골라 주세요.';
+    return;
+   }
    const year=Number(date.value.slice(0,4));
    const used=C.leaveTotal(data.leaveByDate,year+'-01-01',(year+1)+'-01-01')-(data.leaveByDate[date.value]||0)+(Number(leave.value)||0);
    const rest=allowance.value===''?'':' · 남은 연차 '+(Number(allowance.value)-used)+'일';
@@ -149,11 +177,12 @@
    if(year!==shownYear){allowance.value=data.leaveAllowance[year]??'';shownYear=year;}
    balance();
   };
-  date.onchange=loadDate;leave.onchange=()=>{toggleHoliday();balance();};allowance.oninput=balance;loadDate();
+  endDate.onchange=balance;date.onchange=loadDate;leave.onchange=()=>{toggleHoliday();balance();};allowance.oninput=balance;loadDate();
   dialog.querySelector('#work-leave-back').onclick=()=>{correcting=false;render(true);};
   form.onsubmit=async event=>{
    event.preventDefault();
    const dateKey=date.value,type=leave.value,isHoliday=['holiday','anniversary'].includes(type),days=Number(type)||0,year=dateKey.slice(0,4),limit=allowance.valueAsNumber;
+   const rangeEnd=isRange()?endDate.value:'';
    const holidayName=form.elements.holidayName.value.trim(),holidayHours=form.elements.holidayHours.valueAsNumber;
    const submit=form.querySelector('button.primary'),error=form.querySelector('#work-leave-error');
    if(submit.disabled)return;
@@ -162,10 +191,21 @@
    try{
     await read(true,true);
     const next=copy(data);
-    if(days)next.leaveByDate[dateKey]=days;else delete next.leaveByDate[dateKey];
-    if(isHoliday)next.holidayByDate[dateKey]={type,name:holidayName,hours:holidayHours};else delete next.holidayByDate[dateKey];
-    if(Number.isFinite(limit))next.leaveAllowance[year]=limit;else delete next.leaveAllowance[year];
-    if(await write(next)){correcting=false;message='휴가·휴무 정보를 저장했어요.';render(true);}
+    let result='휴가·휴무 정보를 저장했어요.';
+    if(rangeEnd){
+     const dates=annualLeaveDates(dateKey,rangeEnd,next);
+     if(!dates?.length){
+      error.textContent=dates?'이 기간에 새로 등록할 평일이 없어요.':'시작일과 종료일을 확인해 주세요.';
+      return;
+     }
+     for(const key of dates)next.leaveByDate[key]=1;
+     result='연차 '+dates.length+'일을 등록했어요.';
+    }else{
+     if(days)next.leaveByDate[dateKey]=days;else delete next.leaveByDate[dateKey];
+     if(isHoliday)next.holidayByDate[dateKey]={type,name:holidayName,hours:holidayHours};else delete next.holidayByDate[dateKey];
+     if(Number.isFinite(limit))next.leaveAllowance[year]=limit;else delete next.leaveAllowance[year];
+    }
+    if(await write(next)){correcting=false;message=result;render(true);}
     else error.textContent='저장하지 못했어요. 다시 시도해 주세요.';
    }catch{error.textContent='서버 기록을 불러오지 못했어요. 연결을 확인해 주세요.';}
    finally{submit.disabled=false;}
