@@ -102,7 +102,7 @@
    event.preventDefault();
    const input=form.elements.task,text=input.value.trim();
    if(!text)return;
-   state.weeklyTasks.push({text,done:false});
+   state.weeklyTasks.push({id:crypto.randomUUID(),text,done:false});
    save();
    form.reset();
    renderWeeklyTasks();
