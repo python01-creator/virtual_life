@@ -88,7 +88,25 @@
  else target.innerHTML=cal.events.map(event=>`<article class="today-event"><time>${lifeText(eventTime(event))}</time><div><strong>${lifeText(event.title)}</strong>${event.location?`<small>${lifeText(event.location)}</small>`:''}</div></article>`).join('')+'<button class="ghost" data-today-open-calendar>달력 전체 보기</button>';
  target.querySelector('[data-today-open-calendar]')?.addEventListener('click',()=>window.lifeCalendar.open());}
  function renderTodayStudy(){const target=document.querySelector('[data-today-study]');if(!target)return;const date=window.StudyDiaryCore?.day?.()||localDay(),text=window.lifeStudy?.get?.(date)?.trim();target.innerHTML=text?`<div class="today-study-text">${lifeText(text)}</div><button class="ghost" data-today-open-study>공부 목표 수정</button>`:'<p class="today-empty">오늘의 공부 목표를 아직 적지 않았어요.</p><button class="ghost" data-today-open-study>공부 목표 적기</button>';target.querySelector('[data-today-open-study]').onclick=()=>window.lifeStudy?.open?.(date)||openPanel('study');}
- function simpleToday(){document.querySelectorAll('dialog[open]').forEach(d=>d.close());const content=document.querySelector('#panel-content');content.innerHTML='<div class="eyebrow">TODAY · 한눈에 보기</div><h2>오늘의 하루</h2><p>일정과 할 일, 공부 목표를 한곳에서 확인해요.</p><div class="today-dashboard"><section><h3>▦ 오늘 일정</h3><div data-today-calendar></div></section><section><h3>✓ 오늘 할 일</h3><div data-simple-tasks></div><p class="task-count" data-simple-count></p><button type="button" class="ghost" data-weekly-transfer>미완료 항목을 이번 주로 옮기기</button></section><section class="weekly-tasks"><h3>✓ 이번 주 할 일</h3><p class="today-empty" data-weekly-empty>아직 남은 할 일이 없어요.</p><div data-weekly-pending></div><form><input name="task" aria-label="이번 주 새 할 일" placeholder="이번 주에 할 일" maxlength="160" required><button class="ghost" type="submit">추가</button></form><details hidden><summary></summary><div data-weekly-completed></div></details></section><section><h3>▥ 공부 목표</h3><div data-today-study></div></section></div>';
+ function renderDailyIssue(){
+  const notice=document.querySelector('[data-daily-issue]');
+  if(!notice)return;
+  notice.hidden=!dailySyncIssue;
+  notice.querySelector('[role=status]').textContent=dailySyncIssue==='save'
+   ?'할 일 변경사항을 서버에 저장하지 못했어요.'
+   :dailySyncIssue==='refresh'?'최신 할 일을 가져오지 못했어요.':'';
+ }
+ window.addEventListener('life-daily-sync',renderDailyIssue);
+ function simpleToday(){document.querySelectorAll('dialog[open]').forEach(d=>d.close());const content=document.querySelector('#panel-content');content.innerHTML='<div class="eyebrow">TODAY · 한눈에 보기</div><h2>오늘의 하루</h2><p>일정과 할 일, 공부 목표를 한곳에서 확인해요.</p><div class="today-dashboard"><section><h3>▦ 오늘 일정</h3><div data-today-calendar></div></section><section><h3>✓ 오늘 할 일</h3><div data-simple-tasks></div><p class="task-count" data-simple-count></p><div data-daily-issue hidden><p role="status"></p><button type="button" class="ghost">다시 시도</button></div><button type="button" class="ghost" data-weekly-transfer>미완료 항목을 이번 주로 옮기기</button></section><section class="weekly-tasks"><h3>✓ 이번 주 할 일</h3><p class="today-empty" data-weekly-empty>아직 남은 할 일이 없어요.</p><div data-weekly-pending></div><form><input name="task" aria-label="이번 주 새 할 일" placeholder="이번 주에 할 일" maxlength="160" required><button class="ghost" type="submit">추가</button></form><details hidden><summary></summary><div data-weekly-completed></div></details></section><section><h3>▥ 공부 목표</h3><div data-today-study></div></section></div>';
+  const retry=content.querySelector('[data-daily-issue] button');
+  retry.onclick=async()=>{
+   retry.disabled=true;
+   try{
+    if(dailySyncIssue==='save')await save();
+    await refreshDailyTasks();
+   }finally{retry.disabled=false;}
+  };
+  renderDailyIssue();
   content.querySelector('[data-weekly-transfer]').onclick=()=>{
    rollover();
    const count=moveUnfinishedToWeek();
@@ -108,7 +126,7 @@
    renderWeeklyTasks();
    input.focus();
   };
-  renderThree();renderTodayCalendar();renderTodayStudy();keys.clear();document.querySelector('#panel').showModal();window.lifeCalendar?.refreshToday();}
+  renderThree();renderTodayCalendar();renderTodayStudy();keys.clear();document.querySelector('#panel').showModal();refreshDailyTasks();window.lifeCalendar?.refreshToday();}
  window.lifeSimpleToday={render:renderThree,open:simpleToday};renderTasks=renderThree;const panelBase=openPanel;openPanel=function(k){if(k==='today')return simpleToday();return panelBase(k);};document.querySelectorAll('.quick [data-open]').forEach(b=>b.onclick=e=>{e.preventDefault();openPanel(b.dataset.open);});renderThree();
  const board=document.createElement('button');board.className='today-board-hit';board.setAttribute('aria-label','TODAY 보드 · 세 가지 할 일');board.title='TODAY · 오늘 할 일 3개';board.onclick=simpleToday;wrap.append(board);
  let furnitureMotion;

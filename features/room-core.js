@@ -1,19 +1,62 @@
 'use strict';
 let activeHomeID='original';try{activeHomeID=JSON.parse(localStorage.getItem('life-homes-v1'))?.active||'original';}catch{}
 const $=s=>document.querySelector(s), STORE=activeHomeID==='original'?'my-life-hq-v1':'my-life-hq-'+activeHomeID;
-let cloudReadyForWrites=false,dailySave=Promise.resolve(),savedDaily=null;
+let cloudReadyForWrites=false,dailySave=Promise.resolve(),savedDaily=null,dailyVersion=0;
+let dailySyncIssue='',dailyRefreshVersion=0;
 let state={day:'',taskHistory:{},weeklyTasks:[],tasks:[{text:'',done:false},{text:'',done:false},{text:'',done:false}],notes:'',links:{study:'https://contents.history.go.kr/',calendar:'https://calendar.google.com/',notion:'',notionQuick:'',music:'',plan:'',vision:'',routine:''}};
 try{const saved=JSON.parse(localStorage.getItem(STORE));if(saved&&Array.isArray(saved.tasks)&&saved.tasks.length===3){state.tasks=saved.tasks.map(t=>({text:String(t.text||'').slice(0,160),done:!!t.done}));state.notes=String(saved.notes||'');state.links={...state.links,...saved.links};state.day=String(saved.day||'');state.taskHistory=saved.taskHistory||{};state.weeklyTasks=readWeeklyTasks(saved.weeklyTasks);}}catch{}
 const localDay=()=>new Date().toLocaleDateString('sv-SE');
+function dailyPendingKey(){
+ return STORE+':pending-daily:'+window.lifeCloud.userId;
+}
+function cacheDaily(){
+ try{localStorage.setItem(STORE,JSON.stringify(state));}
+ catch{toast('저장 공간에 접근할 수 없어요. 브라우저 설정을 확인해 주세요.');}
+}
+function dailyIssue(issue){
+ dailySyncIssue=issue;
+ window.dispatchEvent(new Event('life-daily-sync'));
+}
+function keepPendingDaily(){
+ try{localStorage.setItem(dailyPendingKey(),JSON.stringify({base:savedDaily,value:state}));}
+ catch{toast('이 기기에 변경사항을 보관하지 못했어요.');}
+}
 function save(){
+ cacheDaily();
+ if(!cloudReadyForWrites)return dailySave;
+ const snapshot=JSON.parse(JSON.stringify(state)),version=++dailyVersion;
+ keepPendingDaily();
+ dailySave=dailySave.then(async()=>{
+  try{await syncDaily(snapshot);}
+  catch{dailyIssue('save');return;}
+  if(version===dailyVersion){
+   try{localStorage.removeItem(dailyPendingKey());}catch{}
+   dailyIssue('');
+  }else keepPendingDaily();
+ });
+ return dailySave;
+}
+async function refreshDailyTasks(){
+ if(!cloudReadyForWrites)return;
+ const queued=dailySave,version=dailyVersion,refreshVersion=++dailyRefreshVersion;
+ await queued;
+ if(dailySyncIssue==='save'||version!==dailyVersion)return;
  try{
-  const snapshot=JSON.stringify(state);
-  localStorage.setItem(STORE,snapshot);
-  if(cloudReadyForWrites){
-   dailySave=dailySave.then(()=>syncDaily(JSON.parse(snapshot)))
-    .catch(()=>toast('서버에 저장하지 못했어요. 연결 상태를 확인해 주세요.'));
+  const remote=(await window.lifeCloud.getSettingRevision('daily'))?.value;
+  if(version!==dailyVersion||refreshVersion!==dailyRefreshVersion||document.activeElement?.matches('.weekly-tasks textarea'))return;
+  if(remote?.tasks?.length===3){
+   const refreshed={...state,...remote,weeklyTasks:readWeeklyTasks(remote.weeklyTasks),
+    taskHistory:remote.taskHistory||{},links:{...state.links,...remote.links}};
+   const changed=JSON.stringify(refreshed)!==JSON.stringify(state);
+   if(changed)state=refreshed;
+   savedDaily=JSON.parse(JSON.stringify(refreshed));
+   cacheDaily();
+   if(!rollover()&&changed)renderTasks();
   }
- }catch{toast('저장 공간에 접근할 수 없어요. 브라우저 설정을 확인해 주세요.');}
+  dailyIssue('');
+ }catch{
+  if(version===dailyVersion&&refreshVersion===dailyRefreshVersion)dailyIssue('refresh');
+ }
 }
 function taskHistoryOn(date){
  const tasks=date===state.day?state.tasks:state.taskHistory?.[date];
@@ -477,7 +520,16 @@ canvas.addEventListener('pointerdown',e=>{if(!roomEditing)return;const r=roomWor
 canvas.addEventListener('pointermove',e=>{if(!roomEditing||!roomDrag)return;e.preventDefault();const r=roomWorldBounds(),px=(e.clientX-r.left)*960/r.width,py=(e.clientY-r.top)*650/r.height,b=roomBase.find(o=>o.id===roomDrag.id);let x=Math.round(roomDrag.base.x+px-roomDrag.x),y=Math.round(roomDrag.base.y+py-roomDrag.y);x=Math.max(78-b.x,Math.min(875-b.x-b.w,x));y=Math.max(85-b.y,Math.min(545+roomFloorDepth()-b.y-b.h,y));roomPrefs.layout[b.id]={x,y};roomApplyLayout();roomDragged=true;});canvas.addEventListener('pointerup',()=>{roomDrag=null;});canvas.addEventListener('click',e=>{if(roomEditing||roomDragged){e.stopImmediatePropagation();roomDragged=false;}},true);
 function drawLifeObjects(t){const rounded=(x,y,w,h,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();};roomTransform('memory');rounded(252,103,50,47,5,'#a7886b');rounded(257,108,40,37,3,'#f0e3cf');label('♡',277,134);label('쪼꼬',277,164);ctx.restore();roomTransform('focus');roomTransform('story');rect(111,313,53,27,'#f6ecd0');rect(136,313,2,27,'#c8b798');for(let i=0;i<3;i++){rect(116,320+i*5,14,1,'#b6ad90');rect(143,320+i*5,14,1,'#b6ad90');}ctx.font='bold 9px Pretendard, sans-serif';ctx.fillStyle='#5b654e';ctx.textAlign='center';ctx.fillText('JOURNAL',137,351);ctx.restore();ctx.restore();const count=lifeRecords.filter(r=>r.kind==='growth').length;for(let i=0;i<Math.min(count,8);i++){const x=280+i*19;rect(x,548,2,12,'#7c945c');ctx.fillStyle=['#dba6a1','#e3c984','#c6b0cb'][i%3];ctx.beginPath();ctx.arc(x+1,546,4,0,Math.PI*2);ctx.fill();}if(roomEditing){ctx.fillStyle='#faf4dd';ctx.fillRect(320,594,320,26);label('가구를 끌어서 옮겨 보세요',480,612);}}
 canvas.addEventListener('click',e=>{if(roomEditing)return;const r=roomWorldBounds(),x=(e.clientX-r.left)*960/r.width,y=(e.clientY-r.top)*650/r.height;if(x>=250&&x<=306&&y>=100&&y<=151){e.stopImmediatePropagation();lifeGo('choco');}else if(x>=450&&x<=523&&y>=482&&y<=535){e.stopImmediatePropagation();lifeGo('journey');}},true);
-async function lifeInit(){try{await window.lifeCloud.ready;const [remoteHomes,remoteRoom,remoteDaily]=await Promise.all([window.lifeCloud.getSetting('homes'),window.lifeCloud.getSetting(lifeKey('room')),window.lifeCloud.getSetting('daily')]);if(remoteHomes?.homes?.length){lifeMeta=remoteHomes;lifeHome=lifeMeta.homes.find(h=>h.id===lifeMeta.active)||lifeMeta.homes[0];localStorage.setItem('life-homes-v1',JSON.stringify(lifeMeta));}if(remoteRoom){roomPrefs={...roomPrefs,...remoteRoom};localStorage.setItem(lifeKey('room'),JSON.stringify(roomPrefs));}window.__legacyServerDaily=remoteDaily?JSON.parse(JSON.stringify(remoteDaily)):null;if(remoteDaily?.tasks?.length===3){state={...state,...remoteDaily,taskHistory:remoteDaily.taskHistory||{},weeklyTasks:readWeeklyTasks(remoteDaily.weeklyTasks),links:{...state.links,...remoteDaily.links}};localStorage.setItem(STORE,JSON.stringify(state));renderTasks();}savedDaily=JSON.parse(JSON.stringify(state));const dailyRolled=rollover(),planChanged=applyTodayStudyPlan();cloudReadyForWrites=true;if(planChanged||dailyRolled||!remoteDaily)save();await Promise.all([remoteHomes?Promise.resolve():window.lifeCloud.setSetting('homes',lifeMeta),remoteRoom?Promise.resolve():window.lifeCloud.setSetting(lifeKey('room'),roomPrefs),dailySave]);await lifeRefresh();if(await window.lifeCloud.countRecords()===0){const local=await lifeLocalAll();if(local.length&&confirm('이 기기에만 있던 기존 기록을 안전한 서버 저장소로 옮길까요?')){for(const record of local)await lifePut(record);await lifeRefresh();toast('기존 기록을 서버로 옮겼어요.');}}roomApplyLayout();lifePage='room';document.body.classList.add('room-page');lifeMenu();homeButton.textContent='⌂ '+lifeHome.name;document.querySelector('h1').textContent=roomPrefs.name+'에서, 내 속도로.';window.roomSpaceButtons?.();}catch(error){console.error(error);toast('서버 저장소를 열지 못했어요. Supabase 연결과 권한 설정을 확인해 주세요.');}}
+async function lifeInit(){try{await window.lifeCloud.ready;const [remoteHomes,remoteRoom,remoteDaily]=await Promise.all([window.lifeCloud.getSetting('homes'),window.lifeCloud.getSetting(lifeKey('room')),window.lifeCloud.getSetting('daily')]);if(remoteHomes?.homes?.length){lifeMeta=remoteHomes;lifeHome=lifeMeta.homes.find(h=>h.id===lifeMeta.active)||lifeMeta.homes[0];localStorage.setItem('life-homes-v1',JSON.stringify(lifeMeta));}if(remoteRoom){roomPrefs={...roomPrefs,...remoteRoom};localStorage.setItem(lifeKey('room'),JSON.stringify(roomPrefs));}window.__legacyServerDaily=remoteDaily?JSON.parse(JSON.stringify(remoteDaily)):null;if(remoteDaily?.tasks?.length===3){state={...state,...remoteDaily,taskHistory:remoteDaily.taskHistory||{},weeklyTasks:readWeeklyTasks(remoteDaily.weeklyTasks),links:{...state.links,...remoteDaily.links}};localStorage.setItem(STORE,JSON.stringify(state));renderTasks();}savedDaily=JSON.parse(JSON.stringify(state));
+ let pending=null;
+ try{pending=JSON.parse(localStorage.getItem(dailyPendingKey()));}catch{}
+ if(pending?.base?.tasks?.length===3&&pending?.value?.tasks?.length===3){
+  savedDaily=pending.base;
+  state=pending.value;
+ }
+ const dailyRolled=rollover(),planChanged=applyTodayStudyPlan();
+ cloudReadyForWrites=true;
+ if(pending||planChanged||dailyRolled||!remoteDaily)save();await Promise.all([remoteHomes?Promise.resolve():window.lifeCloud.setSetting('homes',lifeMeta),remoteRoom?Promise.resolve():window.lifeCloud.setSetting(lifeKey('room'),roomPrefs),dailySave]);await lifeRefresh();if(await window.lifeCloud.countRecords()===0){const local=await lifeLocalAll();if(local.length&&confirm('이 기기에만 있던 기존 기록을 안전한 서버 저장소로 옮길까요?')){for(const record of local)await lifePut(record);await lifeRefresh();toast('기존 기록을 서버로 옮겼어요.');}}roomApplyLayout();lifePage='room';document.body.classList.add('room-page');lifeMenu();homeButton.textContent='⌂ '+lifeHome.name;document.querySelector('h1').textContent=roomPrefs.name+'에서, 내 속도로.';window.roomSpaceButtons?.();}catch(error){console.error(error);toast('서버 저장소를 열지 못했어요. Supabase 연결과 권한 설정을 확인해 주세요.');}}
 window.lifeAppReady=lifeInit();
 
 let installRequest=null;const installButton=document.createElement('button');installButton.className='ghost';installButton.hidden=true;installButton.textContent='집을 앱으로 설치';document.querySelector('.header-right').append(installButton);window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installRequest=e;installButton.hidden=false;});installButton.onclick=async()=>{if(installRequest){await installRequest.prompt();installRequest=null;installButton.hidden=true;}};
