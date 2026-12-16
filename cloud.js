@@ -268,7 +268,14 @@
   async function getCommuteArrivals(station) {
     await requireUser();
     const {data,error}=await client.functions.invoke('commute-arrivals',{body:{station}});
-    if(error){let code='not_connected';try{code=(await error.context.json()).code||code;}catch{}return {code,arrivals:[]};}
+    if(error){
+      let code='not_connected';
+      if(error.context?.status===404)code='function_missing';
+      else if(error.context?.status===401)code='unauthorized';
+      else if(error.context?.status===403)code='forbidden';
+      else try{code=(await error.context.json()).code||code;}catch{}
+      return {code,arrivals:[]};
+    }
     return data;
   }
   async function countRecords() {
