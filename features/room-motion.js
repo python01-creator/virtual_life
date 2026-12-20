@@ -240,6 +240,23 @@
  drawModernAvatar=(x,y,t,scale=1)=>{human={x,y,t,scale};};drawMongle=t=>{pet={t};};
  let previousPose;
  let stride=0;
+ let idleStart=0, greeting=-Infinity;
+ document.addEventListener('click',event=>{
+  if(event.target.closest?.('.avatar-interaction')&&!reducedMotion.matches)greeting=performance.now();
+ },true);
+ function drawIdle(img,x,y,w,h,t){
+  const elapsed=t-idleStart;
+  const breath=(1-Math.cos(elapsed*2*Math.PI/3850))/2;
+  const look=Math.max(0,Math.sin(((elapsed%11200)-9000)*Math.PI/1850))*(elapsed%11200>9000?1:0);
+  const progress=Math.max(0,Math.min(1,(t-greeting)/520));
+  const hop=Math.sin(progress*Math.PI);
+  ac.save();
+  ac.translate(x,y-h*.075*hop);
+  ac.rotate(.046*look-.032*hop);
+  const height=h*(1+.016*breath+.02*hop);
+  ac.drawImage(img,-w/2,-height,w,height);
+  ac.restore();
+ }
  function walkingPhase(x,y,time){
   const previous=previousPose;
   previousPose={x,y,time};
@@ -315,9 +332,11 @@
   }
   drawMongleSprite(t, petPoses.mongle);
   drawPochacco(t, petPoses);
-  if(human){const {x,y,scale}=human,phase=walkingPhase(player.x,player.y,t),seated=posture==='study-chair'||posture==='chair'||posture==='sit'||posture==='desk',lying=posture==='lie',img=currentAvatarFrame(lying?2:seated?1:0);if(img.complete&&img.naturalWidth){const bob=Math.sin(t/1000)*.45,h=(lying?40:seated?51:65)*scale,w=h*img.naturalWidth/img.naturalHeight;ac.fillStyle='#6c574124';ac.beginPath();ac.ellipse(x,y+2,w*.34,4*scale,0,0,Math.PI*2);ac.fill();const action=window.lifeKitchenAction;
+  if(human){const {x,y,scale}=human,phase=walkingPhase(player.x,player.y,t),seated=posture==='study-chair'||posture==='chair'||posture==='sit'||posture==='desk',lying=posture==='lie',img=currentAvatarFrame(lying?2:seated?1:0);if(img.complete&&img.naturalWidth){const bob=reducedMotion.matches?0:Math.sin(t/1000)*.45,h=(lying?40:seated?51:65)*scale,w=h*img.naturalWidth/img.naturalHeight;ac.fillStyle='#6c574124';ac.beginPath();ac.ellipse(x,y+2,w*.34,4*scale,0,0,Math.PI*2);ac.fill();const action=window.lifeKitchenAction;
   const elapsed=action?t-action.start:0;
-  if(action&&elapsed>=0&&elapsed<820&&player.x===action.x&&player.y===action.y&&posture==='stand'){
+  const idle=phase===null&&posture==='stand'&&window.lifeInterior?.scene()!=='office'&&!reducedMotion.matches;
+  if(!idle||!idleStart)idleStart=t;
+  if(!reducedMotion.matches&&action&&elapsed>=0&&elapsed<820&&player.x===action.x&&player.y===action.y&&posture==='stand'){
    const progress=elapsed/820;
    const phase=Math.min(1,progress/.34,(1-progress)/.28);
    const reach=phase*phase*(3-2*phase);
@@ -354,6 +373,7 @@
    ac.drawImage(img,-w/2,-h+writing,w,h);
    ac.restore();
   }else if(phase!==null&&!reducedMotion.matches)drawWalkingAvatar(img,x,y,w,h,phase);
+  else if(idle)drawIdle(img,x,y,w,h,t);
   else ac.drawImage(img,x-w/2,y-h+bob,w,h);
    if(window.lifeInterior?.scene()==='office'&&!lying){
     const handX=x+w*.26,handY=y-h*.32+bob;

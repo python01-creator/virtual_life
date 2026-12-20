@@ -1,0 +1,33 @@
+/* Keep input and dialog lifetimes independent of visual feedback. */
+@media (prefers-reduced-motion:no-preference){
+ :is(header,.life-nav,dialog,.life-shell,.quick,.avatar-radial) button:enabled:active{
+   scale:.96;
+   transition:scale 80ms ease-out;
+ }
+ .life-nav button.active,.life-shell:not([hidden])>.life-heading,
+ #toast{animation:hq-rise 230ms ease-out both}
+ dialog[open]::backdrop{animation:hq-veil 180ms ease-out}
+ dialog[open]{animation:dialog-in 240ms cubic-bezier(.2,.8,.25,1) both}
+ .avatar-radial:not([hidden]) .radial-item{
+   animation:hq-open 250ms cubic-bezier(.2,.85,.35,1.2) backwards;
+   animation-delay:var(--delay);
+ }
+ #progress{transition:width 340ms ease-out}
+ .task.hq-checked{animation:hq-wash 580ms ease-out}
+ .task.hq-checked input[type=checkbox]{animation:hq-check 350ms ease-out}
+ .hq-complete{animation:hq-gold 720ms ease-out}
+ .hq-complete{position:relative}
+ .hq-complete::after{content:"✦  ✧  ✦";position:absolute;margin-left:8px;pointer-events:none;color:#ae7829;opacity:0;animation:hq-stars 820ms ease-out}
+ @keyframes hq-stars{0%{translate:0 4px;scale:.65}30%{opacity:1}100%{translate:0 -12px;opacity:0}}
+ #diary-save-state.hq-saved{animation:hq-saved 450ms ease-out}
+ @keyframes hq-veil{from{opacity:0}}
+ @keyframes hq-rise{from{opacity:.4;translate:0 5px}}
+ @keyframes hq-open{from{opacity:0;translate:var(--dx) var(--dy);scale:.7}}
+ @keyframes hq-check{0%{scale:.83}45%{scale:1.22}100%{scale:1}}
+ @keyframes hq-wash{from{background-color:#cce7c4}}
+ @keyframes hq-gold{35%{color:#865618;text-shadow:0 0 10px #f0be56;translate:0 -2px}}
+ @keyframes hq-saved{from{opacity:.55;translate:0 3px;color:#2b8055}}
+}
+@media (prefers-reduced-motion:reduce){
+ dialog[open],dialog[open]::backdrop,.page-arrive,.soft-pop{animation:none!important}
+}

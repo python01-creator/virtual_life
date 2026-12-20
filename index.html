@@ -27,6 +27,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 <style id="room-scroll-stability">html{scroll-behavior:auto;overflow-anchor:none}body.room-page{overflow-y:auto!important}.room-page .room-wrap{overflow-anchor:none}</style>
 <link rel="stylesheet" href="./features/work-time.css?v=attendance-polish-v255">
 <link rel="stylesheet" href="./features/language-study.css?v=language-study-v259">
+<link rel="stylesheet" href="./features/motion.css?v=motion-v280">
 </head>
 <body>
 <section id="auth-gate" class="auth-gate" aria-live="polite" aria-busy="true"><div class="auth-card"><div class="eyebrow">PRIVATE DIGITAL SPACE</div><div id="auth-setup" hidden><p>서버 연결을 한 번 설정하면 어느 기기에서든 같은 내용을 볼 수 있어요. Supabase 프로젝트를 만든 뒤 <code>supabase.sql</code>을 실행하고 <code>config.js</code>에 Project URL과 공개용 키를 넣어 주세요.</p></div><div id="auth-login" hidden><p>로그인한 본인만 자신의 기록을 읽고 수정할 수 있어요.</p><button type="button" class="google-signin" id="auth-google" hidden><span aria-hidden="true">G</span> Google로 계속하기</button><div class="auth-divider" id="auth-divider" hidden>또는</div><form id="auth-form"><label class="field">이메일<input type="email" name="email" autocomplete="email" required placeholder="name@example.com"></label><button class="primary">로그인 링크 받기</button><p class="auth-email-note">이메일 링크는 발송 한도가 있는 보조 로그인입니다.</p></form></div><p id="auth-message">안전하게 내 공간을 여는 중…</p><a class="auth-privacy" href="./privacy.html">개인정보처리방침</a></div></section>
@@ -68,11 +69,11 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 <script src="./features/object-navigation.js?v=focus-only-20261102"></script>
 <script src="./features/todo-furniture.js?v=note-size-20261021"></script><script src="./features/character-controls.js?v=20261019"></script>
-<script src="./features/avatar-radial.js?v=room-isolation-20261021"></script>
+<script src="./features/avatar-radial.js?v=motion-v280"></script>
 <script src="./features/popup-layout.js?v=20261019"></script>
 
 <script src="./features/dialog-dismiss.js?v=20261019"></script>
-<script src="./features/today-room.js?v=today-commute-icon-v273"></script>
+<script src="./features/today-room.js?v=motion-v280"></script>
 <script src="./features/walk-ui.js?v=20261019"></script>
 <script src="./features/family-albums.js?v=portrait-floor-v170"></script>
 
@@ -245,9 +246,9 @@ html.cover-screen-mode,html.cover-screen-mode body{height:100%;overflow:hidden!i
 .cover-screen-mode .auth-card h1{font-size:21px}
 .cover-screen-mode #toast{max-width:calc(100vw - 12px);bottom:6px;padding:8px 10px;font-size:11px}
 </style>
-<script src="./features/diary-durable.js?v=journey-diary-20261021"></script>
+<script src="./features/diary-durable.js?v=motion-v280"></script>
 <script src="./features/journey-diary.js?v=screen-cleanup-20261023"></script>
-<script src="./features/room-motion.js?v=bed-companions-v234"></script>
+<script src="./features/room-motion.js?v=motion-v280"></script>
 <script src="./features/room-viewport.js?v=usable-floor-v238"></script>
 <script src="./features/player-profile.js?v=profile-nameplate-v165"></script>
 <script src="./features/interior-catalog.js?v=chair-hit-area-v260"></script>

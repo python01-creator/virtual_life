@@ -31,7 +31,7 @@
  const draftPrefix=()=>lifeKey('diary-draft-'),draftKey=date=>lifeKey('diary-draft-'+date)+':'+tab;
  // history is personal too; include an explicit account prefix for older lifeKey implementations.
  const historyStore=date=>'hq-diary-history-v1:'+user+':'+lifeHome.id+':'+date;
- const report=(item,text,bad=false)=>{if(active!==item||!owner())return;const el=item.form.querySelector('#diary-save-state');if(el){el.textContent=text;el.classList.toggle('error',bad);}};
+ const report=(item,text,bad=false)=>{if(active!==item||!owner())return;const el=item.form.querySelector('#diary-save-state');if(el){el.textContent=text;el.classList.toggle('error',bad);el.classList.toggle('hq-saved',!bad&&text.startsWith('✓ 서버 저장 완료'));}};
  const readForm=f=>{const v=Object.fromEntries(new FormData(f));return {title:String(v.title||''),mood:String(v.mood||''),events:String(v.events||''),thoughts:String(v.thoughts||''),gratitude:String(v.gratitude||''),tomorrow:String(v.tomorrow||'')};};
  function backup(record){const key=historyStore(record.when);let rows=[];try{rows=JSON.parse(localStorage.getItem(key))||[];}catch{}if(!rows.some(r=>r.updated===record.updated))rows.unshift(record);localStorage.setItem(key,JSON.stringify(rows.slice(0,5)));}
  function savedDrafts(date){const rows=[];if(!owner())return rows;const prefix=date?lifeKey('diary-draft-'+date):draftPrefix();for(const key of Object.keys(localStorage)){if(!key.startsWith(prefix))continue;try{const draft=JSON.parse(localStorage.getItem(key));if(draft&&typeof draft.events==='string')rows.push({key,draft});}catch{}}return rows.sort((a,b)=>(b.draft.__hqSync?.at||0)-(a.draft.__hqSync?.at||0));}
