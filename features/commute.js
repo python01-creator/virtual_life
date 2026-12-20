@@ -78,10 +78,10 @@
     .slice(0,2);
    const filterLabel=filter?`${esc(filter)} 방향`:'양방향 · 타는 방향 확인';
    box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(rows.length?rows.map(({train,arriving,remaining,fresh})=>{
-    const hasTime=Number.isFinite(remaining);
-    const headline=arriving?'도착 임박':hasTime?`약 ${Math.ceil(remaining/60)}분 후`:'시각 정보 없음';
-    const detail=hasTime?`${clock.format(now+remaining*1000)} 도착 예정`:fresh?'위치만 제공돼요':'최신 정보가 없어요';
-    const label=fresh&&!hasTime?positionLabel(train.message):'';
+    const hasTime=!arriving&&Number.isFinite(remaining);
+    const headline=arriving?(String(train.arrivalCode)==='1'?'도착 안내':'진입 안내'):hasTime?`약 ${Math.ceil(remaining/60)}분 후`:'시각 정보 없음';
+    const detail=arriving?'정확한 시각은 제공되지 않아요':hasTime?`${clock.format(now+remaining*1000)} 도착 예정`:fresh?'위치만 제공돼요':'최신 정보가 없어요';
+    const label=fresh&&!hasTime&&!arriving?positionLabel(train.message):'';
     const position=messageSeconds(label)!==null?'':label;
     return `<article class="commute-train"><div class="commute-train-route">${esc(train.toward)}</div><div class="commute-train-time"><strong>${headline}</strong><span>${detail}</span></div>${position?`<small class="commute-position">${esc(position)}</small>`:''}</article>`;
    }).join(''):'<p class="commute-empty">표시할 열차가 없어요. 방향 필터나 운행시간을 확인해 주세요.</p>')+`<small class="commute-updated">조회 ${esc(clock.format(now))} · 서울 열린데이터광장</small>`;
