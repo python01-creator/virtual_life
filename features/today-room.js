@@ -242,10 +242,15 @@
   toggleRain:()=>changeAmbienceVolume(tracks[0],tracks[0].volume?0:45)
  };
  function openSpeaker(){
-  lifeShow('<h2>스피커</h2>'+tracks.map((track,index)=>
+  const presets=[['비 오는 서재',[42,0,23,0,0]],['모닥불 옆',[0,0,0,44,22]],['밤 비행',[0,32,0,0,16]]];
+  lifeShow('<h2>환경음</h2><div class="actions">'+presets.map(([label],i)=>'<button class="ghost" data-mix="'+i+'">'+label+'</button>').join('')+'</div>'+tracks.map((track,index)=>
    '<label class="field">'+track.name+'<input aria-label="'+track.name+'" type="range" min="0" max="100" value="'+(track.volume||0)+'" data-ambience="'+index+'"></label>'
   ).join('')+'<div class="actions"><button class="ghost" type="button" id="study-ambience-stop">모두 끄기</button></div>');
   const sliders=[...document.querySelectorAll('[data-ambience]')];
+  for(const button of document.querySelectorAll('[data-mix]'))button.onclick=()=>{
+   const levels=presets[Number(button.dataset.mix)][1];
+   sliders.forEach((input,i)=>{input.value=String(levels[i]);input.dispatchEvent(new Event('input'));});
+  };
   for(const input of sliders)input.oninput=async()=>{
    const track=tracks[Number(input.dataset.ambience)];
    try{await changeAmbienceVolume(track,Number(input.value));}
