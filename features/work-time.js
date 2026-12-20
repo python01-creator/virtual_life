@@ -83,6 +83,84 @@
  document.head.append(simpleStyle);
  let viewState='', historyWeek=null;
  const duration=(ms,live=false)=>{const minutes=Math.floor(Math.max(0,ms)/60000),h=Math.floor(minutes/60),m=minutes%60;return (h?h+'시간'+(m?' '+m+'분':''):m+'분')+(live?' '+Math.floor(Math.max(0,ms)/1000)%60+'초':'');};
+ // A separate read-only snapshot keeps the attendance editor's revision intact.
+ async function openMonth(){
+  const box=document.createElement('dialog');
+  box.id='hq-month';
+  box.setAttribute('aria-label','월별 근무와 일정');
+  box.innerHTML='<button class="close" aria-label="월별 보기 닫기">×</button><div class="eyebrow">MONTHLY</div><h2>근무와 일정</h2><div class="month-body">이번 달을 불러오는 중…</div>';
+  document.body.append(box);
+  box.querySelector('.close').onclick=()=>box.close();
+  box.onclose=()=>box.remove();
+  box.showModal();
+  const root=box.querySelector('.month-body');
+  const [work,calendar]=await Promise.allSettled([
+   window.lifeCloud?window.lifeCloud.getSettingRevision(cloudKey):Promise.resolve(null),lifeAll()
+  ]);
+  if(!box.open)return;
+  const raw=work.value?.value;
+  const w=work.status==='fulfilled'?(raw==null?localRead()||empty():clean(raw)):null;
+  const events=calendar.value?.filter(r=>r.home===lifeHome.id&&!r.deleted&&r.kind==='schedule'&&typeof r.when==='string')
+   .sort((a,b)=>a.when.localeCompare(b.when));
+  const now=Date.now(),today=C.dateKey(now);
+  const records=w?w.rows.concat(w.active?[{...w.active,end:now}]:[]):[];
+  let selected=today;
+  function draw(){
+   const month=selected.slice(0,7),first=Date.parse(month+'-01T00:00:00+09:00');
+   const anchor=new Date(month+'-01T12:00:00Z');
+   const days=[];
+   for(let t=first;C.dateKey(t).startsWith(month);t+=C.day){
+    const key=C.dateKey(t);
+    const rows=records.filter(r=>r.start<t+C.day&&Math.min(r.end,r.stopAt||Infinity)>t);
+    days.push({key,t,rows,hours:w?C.sum(rows,t,t+C.day,null,w.lunchByDate):0,
+     leave:C.leaveTotal(w?.leaveByDate||{},key,C.dateKey(t+C.day)),
+     items:events?.filter(e=>e.when.slice(0,10)===key)||[]});
+   }
+   const total=field=>days.reduce((sum,d)=>sum+field(d),0);
+   const current=days.find(d=>d.key===selected);
+   const dow='일월화수목금토';
+   root.innerHTML=`
+    <div class="month-nav"><button aria-label="이전 달">‹</button><strong>${month.slice(0,4)}년 ${Number(month.slice(5))}월</strong><button aria-label="다음 달">›</button><button>오늘</button></div>
+    <div class="month-summary">
+     <div>실근무<b>${w?duration(total(d=>d.hours)):'—'}</b></div>
+     <div>연차<b>${w?total(d=>d.leave)+'일':'—'}</b></div>
+     <div>일정<b>${events?total(d=>d.items.length)+'건':'—'}</b></div>
+    </div>
+    ${!w||!events?'<p role="alert">'+(!w?'근무기록 ':'')+(!events?'일정 ':'')+'조회 실패 · 다시 열어 주세요.</p>':''}
+    <div class="month-grid">${[...dow].map(d=>'<small>'+d+'</small>').join('')}
+     ${days.map((d,i)=>{
+      const marks=[d.rows.length?'근무':'',d.leave?'연차':'',d.items.length?'일정':''];
+      return `<button data-day="${d.key}" aria-label="${i+1}일 ${marks.join(' ')}" aria-pressed="${selected===d.key}" ${today===d.key?'aria-current="date"':''} ${i?'':'style="grid-column:'+(anchor.getUTCDay()+1)+'"'}>${i+1}<span>${marks.map((m,j)=>m?'<i class="mark'+j+'"></i>':'').join('')}</span></button>`;
+     }).join('')}
+    </div>
+    <section aria-live="polite"><strong>${Number(selected.slice(5,7))}월 ${Number(selected.slice(8))}일 · ${dow[new Date(current.t+12*C.hour).getUTCDay()]}요일</strong>
+    ${current.rows.length?'<p>실근무 '+duration(current.hours)+'</p>':''}
+    ${current.rows.sort((a,b)=>a.start-b.start).map(r=>{
+     const end=Math.min(r.end,r.stopAt||Infinity);
+     return '<p>'+(r.mode==='remote'?'재택':'회사')+' · '+(r.start<current.t?'00:00':clock(r.start))+' – '+(end>=current.t+C.day?'24:00':end===now?'근무 중':clock(end))+'</p>';
+    }).join('')}
+    ${current.leave?'<p>연차 '+current.leave+'일</p>':''}
+    ${current.items.map(e=>'<p><b>'+esc(e.when.slice(11,16)||'종일')+'</b>　'+esc(e.title)+'</p>').join('')}
+    ${w&&events&&!current.rows.length&&!current.leave&&!current.items.length?'<p>등록된 근무와 일정이 없어요.</p>':''}
+    </section><small>한국 시간 기준 · 점심시간 제외 · 조회 시점까지</small>`;
+   const nav=root.querySelectorAll('.month-nav button');
+   function move(index){
+    anchor.setUTCMonth(anchor.getUTCMonth()+(index===0?-1:1));
+    selected=index===2?today:anchor.toISOString().slice(0,10);
+    draw();
+    root.querySelectorAll('.month-nav button')[index].focus({preventScroll:true});
+   }
+   nav.forEach((b,i)=>b.onclick=()=>move(i));
+   for(const b of root.querySelectorAll('[data-day]'))b.onclick=()=>{
+    selected=b.dataset.day;draw();
+    root.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+   };
+  }
+  draw();
+ }
+ document.addEventListener('click',e=>{
+  if(e.target.closest('[data-hq-month]')&&!document.querySelector('#hq-month'))openMonth();
+ });
  function refreshMetrics(){if(correcting||!dialog.open)return;const st=stats(),goal=40*C.hour,leave=weeklyLeave(st.weekStart),total=st.week+leave,pct=Math.min(100,total/goal*100);const text=(id,value)=>{const el=dialog.querySelector(id);if(el)el.textContent=value;};text('#work-week-total',duration(total));text('#work-week-credit',leave?'실근무 '+duration(st.week)+' + 휴가·휴무 인정 '+duration(leave):'');text('#work-week-remaining',total>=goal?'이번 주 40시간을 채웠어요.':'40시간까지 '+duration(Math.ceil((goal-total)/60000)*60000)+' 남았어요.');text('#work-today-total',duration(st.today,!!data.active));text('#work-live-label',data.active?(C.inLunch(Date.now(),data.lunchByDate)?'점심시간 · 근무시간에서 제외':'근무 중'):dialog.querySelector('#work-live-label')?.dataset.idle);const bar=dialog.querySelector('#work-week-progress');if(bar){bar.value=Math.min(40,total/C.hour);bar.setAttribute('aria-valuetext',duration(total)+' / 40시간');}text('#work-week-percent',Math.floor(pct)+'%');st.days.forEach((d,i)=>text('#work-day-'+i,d.time?duration(d.time):'—'));}
  function weeklyMarkup(now){const st=stats(),today=C.dateKey(now),days=['월','화','수','목','금','토','일'];return `<section class="work-weekly" aria-label="이번 주 40시간"><div class="work-week-heading"><h3>이번 주 40시간</h3><span>${st.days[0].date.slice(5).replace('-','/')} – ${st.days[6].date.slice(5).replace('-','/')}</span></div><p class="work-week-number"><strong id="work-week-total"></strong><span> / 40시간</span><small id="work-week-percent"></small></p><progress id="work-week-progress" aria-label="이번 주 근무 목표" max="40" value="0"></progress><p id="work-week-remaining"></p><p class="work-note" id="work-week-credit"></p><details id="work-week-breakdown"><summary>요일별 근무시간 보기</summary><div class="work-week-days">${st.days.map((d,i)=>`<div ${d.date===today?'class="is-today"':''}><span>${days[i]}</span><small>${Number(d.date.slice(8))}일</small><strong id="work-day-${i}"></strong>${leaveBadge(d.date)}</div>`).join('')}</div></details></section>`;}
  const weekdayNames=['월','화','수','목','금','토','일'];
@@ -221,7 +299,7 @@
  const pastStart=a&&C.dateKey(a.start)!==today;
  const first=a?.start??todayRows[0]?.start,last=todayRows.at(-1);
  const startText=first?clock(first):'—',endText=!a&&last?clock(last.end):'—';
- dialog.innerHTML=`<button class="close" id="work-close" aria-label="근무창 닫기">×</button><h2>출퇴근 기록</h2>
+ dialog.innerHTML=`<button class="close" id="work-close" aria-label="근무창 닫기">×</button><h2>출퇴근 기록</h2><button class="ghost" data-hq-month>이번 달 근무와 일정 ›</button>
  <section class="work-attendance" aria-label="오늘의 출퇴근">
    <div class="work-today-heading"><span id="work-live-label" data-idle="${last?'퇴근 완료':'출근 전'}"></span><span>오늘 근무 <b id="work-today-total"></b></span></div>
    <div><small>${pastStart?'이전 출근 · '+esc(C.dateKey(a.start)):'출근'}</small><strong>${startText}</strong></div>
