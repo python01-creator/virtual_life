@@ -33,7 +33,7 @@ Deno.serve(async req => {
   const payload=await upstream.json();
   if(payload.errorMessage?.status&&Number(payload.errorMessage.status)!==200)return respond({code:'provider_unavailable'},502);
   const rows=(Array.isArray(payload.realtimeArrivalList)?payload.realtimeArrivalList:[]).slice(0,30).map((r:Record<string,unknown>)=>({
-   id:[r.subwayId,r.btrainNo,r.updnLine,r.statnTid].map(String).join(':'),line:String(r.subwayId||''),direction:String(r.updnLine||''),toward:String(r.trainLineNm||''),message:String(r.arvlMsg2||''),position:String(r.arvlMsg3||''),seconds:Number(r.barvlDt)||null,receivedAt:String(r.recptnDt||''),arrivalCode:String(r.arvlCd||'')
+   id:[r.subwayId,r.btrainNo,r.updnLine,r.statnTid].map(String).join(':'),line:String(r.subwayId||''),direction:String(r.updnLine||''),toward:String(r.trainLineNm||''),message:String(r.arvlMsg2||''),position:String(r.arvlMsg3||''),orderKey:String(r.ordkey??''),destination:String(r.bstatnNm??''),trainType:String(r.btrainSttus??''),seconds:r.barvlDt!==null&&r.barvlDt!==undefined&&String(r.barvlDt).trim()!==''&&Number.isFinite(Number(r.barvlDt))&&Number(r.barvlDt)>=0?Number(r.barvlDt):null,receivedAt:String(r.recptnDt||''),arrivalCode:String(r.arvlCd||'')
   }));
   cache.set(station,{at:now,rows});if(cache.size>100)cache.delete(cache.keys().next().value!);
   return respond({station,fetchedAt:now,arrivals:rows});

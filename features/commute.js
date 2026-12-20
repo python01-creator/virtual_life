@@ -18,18 +18,74 @@
  };
  const station=()=>mode==='out'?prefs.home:prefs.work;
  const destination=()=>mode==='out'?prefs.work:prefs.home;
- function messageSeconds(message){
-  const label=String(message??'').trim();
-  const min=label.match(/^(\d{1,2})\s*분\s*(?:(\d{1,2})\s*초\s*)?(?:후|뒤)(?:\s*도착(?:\s*예정)?)?$/);
-  const sec=label.match(/^(\d{1,2})\s*초\s*(?:후|뒤)(?:\s*도착(?:\s*예정)?)?$/);
+ function messageSeconds(value){
+  // Accept a duration only when the provider explicitly says how long until arrival.
+  // Do not infer minutes from the number of stations away.
+  const label=String(value??'').trim();
+  const suffix=String.raw`(?:\s*(?:후|뒤))?(?:\s*도착(?:\s*예정)?)?(?:\s*\([^()]*\))?$`;
+  const min=label.match(new RegExp(String.raw`^(\d{1,3})\s*분\s*(?:(\d{1,2})\s*초\s*)?(?=\s*(?:후|뒤|도착))`+suffix));
+  const sec=label.match(new RegExp(String.raw`^(\d{1,2})\s*초\s*(?=\s*(?:후|뒤|도착))`+suffix));
   if(min&&Number(min[2]||0)<60)return Number(min[1])*60+Number(min[2]||0);
   if(sec&&Number(sec[1])<60)return Number(sec[1]);
   return null;
  }
+ const directionName=value=>String(value??'').trim().replace(/\s+/g,'').replace(/(?:역)?(?:방면|방향)$/,'').replace(/역$/,'');
+ function matchesDirection(train,filter){
+  if(!filter)return true;
+  const label=String(train.toward??'');
+  const parts=label.split(/\s*[-–—]\s*/);
+  const next=parts.length>1?directionName(parts[parts.length-1]):'';
+  const dest=directionName(train.destination||parts[0]).replace(/(?:급행|특급)?행$/,'').replace(/(?:급행|특급)$/,'');
+  const target=directionName(filter);
+  if(!target)return true;
+  if(target===directionName(train.direction))return true;
+  if(/행$/.test(target))return target.replace(/행$/,'')===dest;
+  return next===target||(!next&&directionName(label)===target);
+ }
+ function orderKey(value){
+  const key=String(value??'');
+  return /^[01][1-9]\d{3}.+[01]$/.test(key)?{direction:key[0],rank:Number(key[1])}:null;
+ }
+ function arrivalState(train,now){
+  const stamp=String(train.receivedAt||'').replace(' ','T');
+  const received=Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp)?stamp:stamp+'+09:00');
+  const age=(now-received)/1000;
+  const fresh=Number.isFinite(age)&&age>=-30&&age<=120;
+  const supplied=Number(train.seconds);
+  let reported=Number.isFinite(supplied)&&supplied>0?supplied:messageSeconds(train.message);
+  if(reported===null)reported=messageSeconds(train.position);
+  const status=String(train.arrivalCode??'');
+  const remaining=reported===null||!fresh?null:Math.ceil(reported-Math.max(0,age));
+  const arriving=fresh&&['0','1'].includes(status);
+  return {train,fresh,remaining:remaining!==null&&remaining>0&&!arriving?remaining:null,arriving,order:orderKey(train.orderKey)};
+ }
+ function chooseTrains(arrivals,filter,now){
+  const seen=new Set();
+  const matched=arrivals.filter(t=>matchesDirection(t,filter));
+  const candidates=matched.length||!filter?matched:arrivals.filter(t=>matchesDirection(t,directionName(filter)+'행'));
+  const rows=candidates.filter(t=>String(t.arrivalCode)!=='2').filter(t=>{
+   if(!t.id)return true;
+   if(seen.has(t.id))return false;
+   seen.add(t.id);return true;
+  }).map(t=>arrivalState(t,now));
+  if(!rows.length)return {rows,uncertain:false};
+  const sameDirection=rows.every(r=>r.train.line===rows[0].train.line&&r.train.direction===rows[0].train.direction);
+  const orderKnown=sameDirection&&rows.every(r=>r.order&&r.order.direction===rows[0].order.direction)&&new Set(rows.map(r=>r.order.rank)).size===rows.length;
+  if(orderKnown)return {rows:rows.sort((a,b)=>a.order.rank-b.order.rank).slice(0,2),uncertain:false};
+  const timesKnown=sameDirection&&rows.every(r=>r.arriving||r.remaining!==null);
+  if(timesKnown)return {rows:rows.sort((a,b)=>(a.arriving?0:a.remaining)-(b.arriving?0:b.remaining)).slice(0,2),uncertain:false};
+  // Until the server includes the provider's arrival order, never hide an
+  // earlier train merely because the API omitted its remaining seconds.
+  return {rows,uncertain:rows.length>1};
+ }
+ function duration(seconds){
+  const min=Math.floor(seconds/60),sec=seconds%60;
+  return (min?min+'분 ':'')+(sec?sec+'초 ':'')+'후';
+ }
  function inWindow(){const d=new Date(),t=d.toTimeString().slice(0,5);return d.getDay()>0&&d.getDay()<6&&(mode==='out'?t>=(prefs.start||'08:00')&&t<=(prefs.end||'10:00'):t>=(prefs.return||'18:00')&&t<='23:59');}
  function render(){
   const configured=prefs.home&&prefs.work;
-  window.lifeShow(`<section id="commute-panel"><h2>출퇴근길</h2><div class="commute-tabs"><button type="button" data-mode="out" aria-pressed="${mode==='out'}">출근</button><button type="button" data-mode="back" aria-pressed="${mode==='back'}">퇴근</button></div>${configured?`<h3>${esc(station())} → ${esc(destination())}</h3><div class="commute-results-head"><h4>서울시 도착정보</h4><button type="button" id="commute-refresh" aria-label="도착정보 새로고침">↻ 새로고침</button></div><div id="commute-results" aria-live="polite">새로고침을 누르면 다음 열차를 볼 수 있어요.</div><a target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/?sName=${encodeURIComponent(station()+'역')}&amp;eName=${encodeURIComponent(destination()+'역')}&amp;target=traffic" class="commute-map">카카오맵에서 경로 보기 ↗</a>`:'<p>집과 회사에서 이용하는 역을 저장해 주세요.</p>'}<details ${configured?'':'open'}><summary>내 경로·시간 설정</summary><form id="commute-form"><label>집 근처 역<input name="home" maxlength="30" required value="${esc(prefs.home)}" placeholder="역 이름"></label><label>회사 근처 역<input name="work" maxlength="30" required value="${esc(prefs.work)}" placeholder="역 이름"></label><label>출근 시작<input name="start" type="time" required value="${esc(prefs.start||'08:00')}"></label><label>출근 종료<input name="end" type="time" required value="${esc(prefs.end||'10:00')}"></label><label>퇴근 시작<input name="return" type="time" required value="${esc(prefs.return||'18:00')}"></label><label>출근 방향 필터 (선택)<input name="outToward" maxlength="40" value="${esc(prefs.outToward)}" placeholder="다음 역 이름 등"></label><label>퇴근 방향 필터 (선택)<input name="backToward" maxlength="40" value="${esc(prefs.backToward)}" placeholder="다음 역 이름 등"></label><button type="submit">내 경로 저장</button><span id="commute-save" role="status"></span></form></details><p class="commute-note">평일 설정 시간에는 이 창을 보는 동안 1분마다 갱신해요. 위치정보는 사용하지 않아요. 앱을 닫으면 조회도 멈춰요.</p></section>`);
+  window.lifeShow(`<section id="commute-panel"><h2>출퇴근길</h2><div class="commute-tabs"><button type="button" data-mode="out" aria-pressed="${mode==='out'}">출근</button><button type="button" data-mode="back" aria-pressed="${mode==='back'}">퇴근</button></div>${configured?`<h3>${esc(station())} → ${esc(destination())}</h3><div class="commute-results-head"><h4>서울시 도착정보 · 조회 기준</h4><button type="button" id="commute-refresh" aria-label="도착정보 새로고침">↻ 새로고침</button></div><div id="commute-results" aria-live="polite">새로고침을 누르면 다음 열차를 볼 수 있어요.</div><a target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/?sName=${encodeURIComponent(station()+'역')}&amp;eName=${encodeURIComponent(destination()+'역')}&amp;target=traffic" class="commute-map">카카오맵에서 경로 보기 ↗</a>`:'<p>집과 회사에서 이용하는 역을 저장해 주세요.</p>'}<details ${configured?'':'open'}><summary>내 경로·시간 설정</summary><form id="commute-form"><label>집 근처 역<input name="home" maxlength="30" required value="${esc(prefs.home)}" placeholder="역 이름"></label><label>회사 근처 역<input name="work" maxlength="30" required value="${esc(prefs.work)}" placeholder="역 이름"></label><label>출근 시작<input name="start" type="time" required value="${esc(prefs.start||'08:00')}"></label><label>출근 종료<input name="end" type="time" required value="${esc(prefs.end||'10:00')}"></label><label>퇴근 시작<input name="return" type="time" required value="${esc(prefs.return||'18:00')}"></label><label>출근 방향 필터 (선택)<input name="outToward" maxlength="40" value="${esc(prefs.outToward)}" placeholder="다음 역 이름 등"></label><label>퇴근 방향 필터 (선택)<input name="backToward" maxlength="40" value="${esc(prefs.backToward)}" placeholder="다음 역 이름 등"></label><button type="submit">내 경로 저장</button><span id="commute-save" role="status"></span></form></details><p class="commute-note">평일 설정 시간에는 이 창을 보는 동안 1분마다 갱신해요. 위치정보는 사용하지 않아요. 앱을 닫으면 조회도 멈춰요.</p></section>`);
   document.querySelectorAll('#commute-panel [data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
   document.getElementById('commute-refresh')?.addEventListener('click',refresh);
   document.getElementById('commute-form').onsubmit=async e=>{
@@ -57,29 +113,16 @@
    const filter=prefs[mode==='out'?'outToward':'backToward']?.trim();
    const now=Date.now();
    const clock=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'});
-   const rows=(result.arrivals||[]).filter(r=>!filter||r.toward?.includes(filter)).map(train=>{
-    const stamp=String(train.receivedAt||'').replace(' ','T');
-    const received=Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp)?stamp:stamp+'+09:00');
-    const age=(now-received)/1000;
-    const fresh=Number.isFinite(age)&&age>=-30&&age<=120;
-    const supplied=Number(train.seconds);
-    const reported=Number.isFinite(supplied)&&supplied>0?supplied:messageSeconds(train.message);
-    const seconds=reported===null?NaN:reported-Math.max(0,age);
-    const arriving=fresh&&['0','1'].includes(String(train.arrivalCode));
-    const remaining=arriving?0:fresh&&seconds>0?seconds:Infinity;
-    return {train,arriving,remaining,fresh};
-   }).filter(row=>String(row.train.arrivalCode)!=='2')
-    .sort((a,b)=>(a.remaining===b.remaining?Number(b.fresh)-Number(a.fresh):a.remaining-b.remaining))
-    .slice(0,2);
+   const {rows,uncertain}=chooseTrains(result.arrivals||[],filter,now);
    const filterLabel=filter?`${esc(filter)} 방향`:'양방향 · 타는 방향 확인';
-   box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(rows.length?rows.map(({train,fresh})=>{
-    const seconds=Number(train.seconds);
-    const hasSeconds=Number.isFinite(seconds)&&seconds>0;
-    const messages=[train.message,train.position].filter(line=>typeof line==='string'&&line.trim());
-    const messageHtml=messages.map((line,index)=>`<div class="commute-source-message">${index===0?`<strong>${esc(line)}</strong>`:esc(line)}</div>`).join('');
-    const timing=hasSeconds?`서울시 제공: ${esc(train.seconds)}초 (생성 시점 기준)`:'서울시 제공 시간 없음';
-    const sourceTime=train.receivedAt?`원본 생성 시각 ${esc(train.receivedAt)}`:'원본 생성 시각 없음';
-    return `<article class="commute-train"><div class="commute-train-route">${esc(train.toward)}</div><div class="commute-train-time">${messageHtml||'<span>서울시 안내 문구 없음</span>'}</div><small class="commute-position">${timing}</small><small class="commute-position">${sourceTime}${fresh?'':' · 최신 여부 확인 필요'}</small></article>`;
+   box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(uncertain?'<p class="commute-note">도착 순서 확인 필요 · 조회된 열차 전체 표시</p>':'')+(rows.length?rows.map(({train,fresh,remaining,arriving})=>{
+    const messages=[...new Set([train.message,train.position].filter(line=>typeof line==='string'&&line.trim()))];
+    const timing=!fresh?'최신 정보 확인 필요':arriving?(String(train.arrivalCode)==='0'?'진입 중':'도착'):(remaining!==null?'약 '+duration(remaining):'도착 시간 미확인');
+    const destination=String(train.destination||train.toward||'열차').split(/\s*[-–—]\s*/)[0];
+    const name=train.destination&&!/행$/.test(destination)?destination+'행':destination;
+    const route=[name,train.trainType&&train.trainType!=='일반'?train.trainType:''].filter(Boolean).join(' · ');
+    const sourceTime=train.receivedAt?`원본 생성 ${esc(train.receivedAt)}`:'원본 생성 시각 없음';
+    return `<article class="commute-train"><div class="commute-train-route">${esc(route)}</div><div class="commute-train-time"><strong>${esc(timing)}</strong></div>${messages.map(line=>`<small class="commute-position">${esc(line)}</small>`).join('')}<small class="commute-position">${sourceTime}</small></article>`;
    }).join(''):'<p class="commute-empty">표시할 열차가 없어요. 방향 필터나 운행시간을 확인해 주세요.</p>')+`<small class="commute-updated">조회 ${esc(clock.format(now))} · 서울 열린데이터광장</small>`;
   }catch{if(active()&&results()===box)box.textContent='연결하지 못했어요. 다시 확인해 주세요.';}finally{if(request===box)request=null;}
  }
