@@ -46,7 +46,7 @@
   const key=String(value??'');
   return /^[01][1-9]\d{3}.+[01]$/.test(key)?{direction:key[0],rank:Number(key[1])}:null;
  }
- function arrivalState(train,now){
+ function arrivalState(train,now,profile){
   const stamp=String(train.receivedAt||'').replace(' ','T');
   const received=Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(stamp)?stamp:stamp+'+09:00');
   const age=(now-received)/1000;
@@ -57,17 +57,20 @@
   const status=String(train.arrivalCode??'');
   const remaining=reported===null||!fresh?null:Math.ceil(reported-Math.max(0,age));
   const arriving=fresh&&['0','1'].includes(status);
-  return {train,fresh,remaining:remaining!==null&&remaining>0&&!arriving?remaining:null,arriving,order:orderKey(train.orderKey)};
+  const estimate=fresh&&!arriving&&reported===null&&profile.seconds>0
+   ?Math.round((profile.seconds-Math.max(0,age))/60):0;
+  return {train,fresh,estimate,remaining:remaining!==null&&remaining>0&&!arriving?remaining:null,arriving,order:orderKey(train.orderKey)};
  }
  function chooseTrains(arrivals,filter,now){
   const seen=new Set();
   const matched=arrivals.filter(t=>matchesDirection(t,filter));
   const candidates=matched.length||!filter?matched:arrivals.filter(t=>matchesDirection(t,directionName(filter)+'행'));
-  const rows=candidates.filter(t=>String(t.arrivalCode)!=='2').filter(t=>{
+  const profiles=new Map(candidates.map(t=>[t,window.hqLine1Estimate?.(t,station())||{}]));
+  const rows=candidates.filter(t=>!profiles.get(t).skip).filter(t=>String(t.arrivalCode)!=='2').filter(t=>{
    if(!t.id)return true;
    if(seen.has(t.id))return false;
    seen.add(t.id);return true;
-  }).map(t=>arrivalState(t,now));
+  }).map(t=>arrivalState(t,now,profiles.get(t)));
   if(!rows.length)return {rows,uncertain:false};
   const sameDirection=rows.every(r=>r.train.line===rows[0].train.line&&r.train.direction===rows[0].train.direction);
   const orderKnown=sameDirection&&rows.every(r=>r.order&&r.order.direction===rows[0].order.direction)&&new Set(rows.map(r=>r.order.rank)).size===rows.length;
@@ -115,9 +118,9 @@
    const clock=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'});
    const {rows,uncertain}=chooseTrains(result.arrivals||[],filter,now);
    const filterLabel=filter?`${esc(filter)} 방향`:'양방향 · 타는 방향 확인';
-   box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(uncertain?'<p class="commute-note">도착 순서 확인 필요 · 조회된 열차 전체 표시</p>':'')+(rows.length?rows.map(({train,fresh,remaining,arriving})=>{
+   box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(uncertain?'<p class="commute-note">도착 순서 확인 필요 · 조회된 열차 전체 표시</p>':'')+(rows.length?rows.map(({train,fresh,remaining,arriving,estimate})=>{
     const messages=[...new Set([train.message,train.position].filter(line=>typeof line==='string'&&line.trim()))];
-    const timing=!fresh?'최신 정보 확인 필요':arriving?(String(train.arrivalCode)==='0'?'진입 중':'도착'):(remaining!==null?'약 '+duration(remaining):'도착 시간 미확인');
+    const timing=!fresh?'최신 정보 확인 필요':arriving?(String(train.arrivalCode)==='0'?'진입 중':'도착'):(remaining!==null?'약 '+duration(remaining):estimate>0?'약 '+estimate+'분 후 · 위치·시간표 추정':'도착 시간 미확인');
     const destination=String(train.destination||train.toward||'열차').split(/\s*[-–—]\s*/)[0];
     const name=train.destination&&!/행$/.test(destination)?destination+'행':destination;
     const route=[name,train.trainType&&train.trainType!=='일반'?train.trainType:''].filter(Boolean).join(' · ');
