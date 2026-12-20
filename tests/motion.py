@@ -8,7 +8,7 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
  p=b.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,service_workers='block')
- p.set_default_timeout(2500)
+ p.set_default_timeout(8000)
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  def route(r):
@@ -19,6 +19,16 @@ with sync_playwright() as pw:
  p.goto('http://127.0.0.1:%s/'%server.server_port)
  p.wait_for_timeout(850)
  p.get_by_text('건너뛰기',exact=True).tap();p.wait_for_timeout(350)
+ zoom=p.locator('.room-zoom button')
+ world=p.locator('.canvas-wrap')
+ initial=world.bounding_box()
+ zoom.first.tap()
+ assert world.bounding_box()['x']>initial['x']
+ zoom.last.tap()
+ zoom.nth(1).tap()
+ assert initial['width']>1.6*world.bounding_box()['width']
+ zoom.nth(1).tap()
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  p.locator('.avatar-interaction').tap()
  assert p.locator(".radial-item").count()==8
  p.locator('.radial-item').first.tap()

@@ -320,7 +320,7 @@
   ac.restore();
   return true;
  }
- window.lifeRoomActors={begin(){syncResolution();human=pet=null;ac.clearRect(0,0,960,650+portraitFloorDepth);},end(t){
+ window.lifeRoomActors={resize(){resolutionDirty=true;},begin(){window.lifeFollowRoom?.();syncResolution();human=pet=null;ac.clearRect(0,0,960,650+portraitFloorDepth);},end(t){
   const petPoses=window.lifeBedroomPetPoses?.() || {};
   if(!petPoses.mongle)bedtimeWalks.clear();
   if(!human)previousPose=null;
