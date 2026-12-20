@@ -62,10 +62,11 @@
     .sort((a,b)=>(a.remaining===b.remaining?Number(b.fresh)-Number(a.fresh):a.remaining-b.remaining))
     .slice(0,2);
    box.innerHTML=`<p>${filter?'선택한 방향':'양방향 정보 · 탑승 방향을 확인해 주세요.'}</p>`+(rows.length?rows.map(({train,arriving,remaining,fresh})=>{
-    const time=arriving?esc(train.message||'곧 도착'):Number.isFinite(remaining)
-     ?`약 ${Math.ceil(remaining/60)}분 후 · ${clock.format(now+remaining*1000)} 도착 예정`
-     :esc(train.message||'도착시간 미제공');
-    return `<article><strong>${esc(train.toward)}</strong><p>${time}${fresh?'':' · 오래된 정보일 수 있어요'}</p></article>`;
+    const hasTime=Number.isFinite(remaining);
+    const headline=arriving?'곧 도착':hasTime?`약 ${Math.ceil(remaining/60)}분 후`:'도착 시각 미제공';
+    const detail=hasTime?`${clock.format(now+remaining*1000)} 도착 예정`:fresh?'실시간 도착 시각이 제공되지 않았어요.':'최신 도착 시각을 확인할 수 없어요.';
+    const position=String(train.message||'').trim();
+    return `<article><p class="commute-arrival-time"><strong>${headline}</strong> · ${detail}</p><small>${esc(train.toward)}${fresh&&position?' · '+esc(position):''}</small></article>`;
    }).join(''):'<p>해당 방향의 도착정보가 없어요. 방향 필터나 운행시간을 확인해 주세요.</p>')+'<small>조회 '+esc(clock.format(now))+' · 서울 열린데이터광장</small>';
   }catch{if(active()&&results()===box)box.textContent='연결하지 못했어요. 다시 확인해 주세요.';}finally{if(request===box)request=null;}
  }
@@ -97,5 +98,5 @@
   },60000);
  }
  button.onclick=open;
- const css=document.createElement('style');css.textContent='#commute-panel form{display:grid;gap:12px;margin-top:14px}#commute-panel label{display:grid;gap:5px}#commute-panel input{max-width:100%;min-width:0;padding:10px}#commute-panel button{min-height:42px;margin:6px 8px 6px 0}#commute-panel article{padding:10px;border-bottom:1px solid #dadfd6}#commute-panel a{display:inline-block;padding:12px}#commute-panel .commute-note{font-size:12px;opacity:.75}#commute-panel [aria-pressed=true]{background:#456957;color:white}';document.head.append(css);
+ const css=document.createElement('style');css.textContent='#commute-panel form{display:grid;gap:12px;margin-top:14px}#commute-panel label{display:grid;gap:5px}#commute-panel input{max-width:100%;min-width:0;padding:10px}#commute-panel button{min-height:42px;margin:6px 8px 6px 0}#commute-panel .commute-arrival-time{margin:0 0 4px}#commute-panel article{padding:10px;border-bottom:1px solid #dadfd6}#commute-panel a{display:inline-block;padding:12px}#commute-panel .commute-note{font-size:12px;opacity:.75}#commute-panel [aria-pressed=true]{background:#456957;color:white}';document.head.append(css);
 })();
