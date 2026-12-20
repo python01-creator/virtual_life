@@ -6,7 +6,7 @@
  let mode=new Date().getHours()<12?'out':'back',timer=null,last=0,request=null;
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const header=document.querySelector('header .header-right');if(!header)return;
- const button=document.createElement('button');button.type='button';button.textContent='🚇';button.title='출퇴근길';button.setAttribute('aria-label','출퇴근길');button.style.setProperty('display','inline-flex','important');header.append(button);
+ const button=document.createElement('button');button.type='button';button.id='commute-button';button.textContent='🚇';button.title='출퇴근길';button.setAttribute('aria-label','출퇴근길');button.style.setProperty('display','inline-flex','important');header.append(button);
  const active=()=>document.getElementById('commute-panel')&&document.getElementById('life-dialog')?.open;
  const results=()=>document.getElementById('commute-results');
  const arrivalMessages={
