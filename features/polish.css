@@ -1,0 +1,49 @@
+/* Keep the compact cover display on its own layout. */
+html:not(.cover-screen-mode) {
+ --pine:#285647;
+ --paper:#fbf8ef;
+ --edge:#dedfd2;
+}
+@media(max-width:760px){
+ html:not(.cover-screen-mode) .room-wrap{background:var(--paper)!important;border-color:var(--edge)!important}
+ html:not(.cover-screen-mode) .room-wrap>header{background:var(--paper)!important;color:var(--pine)}
+ html:not(.cover-screen-mode) .room-wrap>header .header-right button{background:white!important;border-color:var(--edge)!important;color:var(--pine)!important;font-weight:600}
+ html:not(.cover-screen-mode) .room-wrap .room-tip{background:var(--paper)!important}
+ html:not(.cover-screen-mode) .room-tip .mobile-joystick{background:#d4dfce!important;opacity:1!important}
+ html:not(.cover-screen-mode) .room-tip .mobile-select-button{background:var(--pine)!important;color:white!important;opacity:1!important}
+ html:not(.cover-screen-mode) .room-wrap .room-reminder{background:#e6eddf!important;color:#314d3f!important;border:0!important;padding:12px!important}
+ html:not(.cover-screen-mode) .room-wrap .room-reminder p{color:#364e40!important;word-break:keep-all}
+ html:not(.cover-screen-mode) .room-wrap .room-reminder .mood-open{top:7px;right:7px;background:white;border:none;min-height:40px;font-size:14px}
+}
+html:not(.cover-screen-mode) #panel:is(:has(.day-heading),:has(#modal-time)){
+ background:var(--paper);color:#243f35;border:none;
+ & .eyebrow{color:#516c59;font-size:12px;letter-spacing:.16em}
+ & h2{margin:4px 0 0;letter-spacing:-.04em}
+ & #close{width:40px;height:40px;background:#eeede4;border-radius:50%;color:#304f43}
+ & .ghost{background:white;border-color:var(--edge);color:var(--pine)}
+ & button:focus-visible{outline:3px solid #ad6728;outline-offset:2px}
+ & .day-heading{display:flex;align-items:center;justify-content:space-between;margin:0 48px 18px 0}
+ & [data-today-commute]{border-radius:50%;padding:0;width:44px}
+ & .today-dashboard>section{border:1px solid var(--edge);background:#fffefa;padding:14px;border-radius:18px}
+ & .today-dashboard h3{font-size:17px;color:var(--pine)}
+ & .today-dashboard p{color:#526354}
+ & .today-dashboard .day-list{position:relative;background:#e8efe2;border:none}
+ & .day-list h3{padding-right:90px}
+ & .day-list [data-simple-count]{position:absolute;right:12px;top:12px;margin:0;padding:4px 10px;background:var(--pine);color:white;border-radius:20px;font-size:13px}
+ & [data-simple-tasks] input::placeholder{color:#60715f;opacity:1}
+ & [data-simple-tasks] input{accent-color:var(--pine)}
+ & [data-weekly-transfer]{width:100%;margin-top:12px;font-size:15px}
+ & #panel-content:has(#modal-time){text-align:center}
+ & #panel-content:has(#modal-time)>p{font-size:15px;color:#526354}
+ & #modal-time{
+  --ink:var(--pine);
+  display:grid;place-content:center;position:relative;width:clamp(144px,27dvh,220px);aspect-ratio:1;
+  margin:20px auto;border-radius:50%;color:var(--ink);font-size:clamp(36px,6dvh,52px);
+  font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.03em;
+  background:radial-gradient(closest-side,#fffefa 91%,transparent 92%),conic-gradient(var(--ink) var(--left),#dde3d6 0);
+ }
+ & #modal-time::after{content:attr(data-mode);font-size:15px;letter-spacing:.12em}
+ & #modal-time[data-mode="휴식"]{--ink:#975425}
+ & .actions:has(#modal-start){display:grid;grid-template-columns:1fr 1fr}
+ & #modal-start{grid-column:1/-1;background:var(--pine);color:white;font-weight:700}
+}
