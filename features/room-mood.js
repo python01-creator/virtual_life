@@ -105,3 +105,54 @@
  window.addEventListener('hq-timer',refresh);
  document.querySelector('#panel').addEventListener('close',refresh);
 })();
+
+// Save only elapsed seconds and completions, scoped to the signed-in account.
+(()=>{
+ let previous=null,failed=false;
+ const cache=new Map();
+ const dayAt=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
+ function stats(key){
+  if(!cache.has(key)){
+   let stored;
+   try{stored=JSON.parse(localStorage.getItem(key));}catch{failed=true;}
+   cache.set(key,stored||{seconds:0,count:0});
+  }
+  return cache.get(key);
+ }
+ function record(key,seconds,count){
+  const row=stats(key);
+  row.seconds+=seconds;
+  row.count+=count;
+  try{localStorage.setItem(key,JSON.stringify(row));}catch{failed=true;}
+ }
+ function update(){
+  const uid=window.lifeCloud?.userId;
+  if(!uid)return;
+  const prefix='hq-focus-v1:'+uid+':'+lifeHome.id+':';
+  if(previous?.prefix===prefix && previous.active){
+   const left=deadline===previous.end && duration===1500?remaining:
+    Math.max(0,Math.ceil((previous.end-Date.now())/1000));
+   const elapsed=previous.left-left;
+   if(elapsed>0){
+    const end=previous.end-left*1000;
+    const midnight=Math.floor((end+32400000)/86400000)*86400000-32400000;
+    const today=Math.min(elapsed,Math.floor((end-midnight)/1000));
+    if(today<elapsed)record(prefix+dayAt(midnight-1),elapsed-today,0);
+    record(prefix+dayAt(end),today,left===0?1:0);
+   }
+  }
+  previous={prefix,active:running&&duration===1500,left:remaining,end:deadline};
+  const dial=document.querySelector('#modal-time');
+  if(!dial)return;
+  let line=document.querySelector('.focus-tally');
+  if(!line){
+   line=document.createElement('div');
+   line.className='focus-tally';
+   dial.after(line);
+  }
+  const row=stats(prefix+dayAt(Date.now()));
+  const text='오늘 집중 '+Math.floor(row.seconds/60)+'분 '+row.seconds%60+'초 · '+row.count+'회 완료'+(failed?' · 저장 오류':'');
+  if(line.textContent!==text)line.textContent=text;
+ }
+ window.addEventListener('hq-timer',update);
+})();

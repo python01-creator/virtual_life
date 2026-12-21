@@ -171,6 +171,7 @@ if(dial){
  dial.textContent=text;
  dial.style.setProperty('--left', (100*remaining/duration)+'%');
  dial.dataset.mode=duration===300?'휴식':'집중';
+ dial.dataset.done=String(!remaining);
 }
 const label=running?'잠깐 멈춤':!deadline||!remaining?(duration===300?'휴식 시작':'집중 시작'):'이어서 시작';$('#side-start').textContent=label;if($('#modal-start'))$('#modal-start').textContent=label;$('#timer-label').textContent=duration===300?'REST · 5 MIN':'FOCUS · 25 MIN';document.title=running?`${text} · MY LIFE HQ`:'MY LIFE HQ';}
 function tick(){if(running){remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));if(!remaining){running=false;toast(duration===300?'휴식 끝! 내 속도로 다시 시작해요.':'집중 완료! 잠깐 쉬어 가세요.');}updateTimer();}}
@@ -394,6 +395,7 @@ function drawFunctionalFloors() {
   ctx.restore();
 }
 
+const studyMotion=matchMedia('(prefers-reduced-motion: reduce)');
 function drawRoom(t){if(roomPrefs.activeSpace==='dream'){drawDreamRoom3D(t);return;}ctx.clearRect(0,0,960,650+portraitFloorDepth);rect(0,0,960,650+portraitFloorDepth,'#dce4cf');for(let y=25;y<650+portraitFloorDepth;y+=43)for(let x=14;x<960;x+=47)rect(x+(y%2)*12,y,3,3,'#cdd8be');rect(55,66,850,524+roomFloorDepth(),'#a58f71');rect(49,54,862,537+roomFloorDepth(),'#6f7760');rect(58,62,844,522+roomFloorDepth(),lifeThemes[roomPrefs.theme].floor);rect(66,70,828,110,lifeThemes[roomPrefs.theme].wall);rect(66,171,828,12,'#a79776');for(let x=68;x<894;x+=67){rect(x,184,1,389+roomFloorDepth(),'#cdb68e');for(let y=185;y<574+roomFloorDepth();y+=32)rect(x,y,Math.min(65,894-x),1,'#d4bd96');}rect(66,183,828,5,'#b29b77');rect(66,574+roomFloorDepth(),828,10,'#9b8366');rect(66,70,7,504+roomFloorDepth(),'#b49f7d');rect(887,70,7,504+roomFloorDepth(),'#b49f7d');
 drawFunctionalFloors();
 drawWindowView();
@@ -403,7 +405,25 @@ rect(330,466,82,70,'#d7c7e8');rect(337,457,82,70,'#bcd8c0');rect(323,450,86,78,'
 ctx.restore();
 // A compact study-room cubicle. Only the open notebook launches STUDY.
 roomTransform('study');
-rect(302,148,138,12,'#7d634b');rect(302,148,10,139,'#8d7053');rect(430,148,10,139,'#755b46');rect(312,160,118,82,'#d8c7aa');rect(319,169,104,60,'#efe4cf');rect(318,184,105,5,'#9a7b59');for(let i=0;i<6;i++)rect(326+i*14,164,9,18-i%2*3,['#71836b','#b97d65','#c9ad75'][i%3]);rect(298,242,146,14,'#9a7654');rect(304,238,134,12,'#c69d6e');rect(309,256,9,52,'#806249');rect(424,256,9,52,'#806249');rect(320,228,51,40,'#f7edcf');rect(371,228,53,40,'#fff5dc');rect(370,230,3,35,'#c9ad80');for(let i=0;i<5;i++){rect(328,236+i*5,33,1,'#b7a98e');rect(381,236+i*5,34,1,'#b7a98e');}rect(336,224,72,4,'#879b72');rect(353,273,39,18,'#74816a');rect(348,289,49,12,'#8b9877');rect(353,301,6,18,'#66684f');rect(387,301,6,18,'#66684f');label('STUDY DESK',371,335);
+rect(302,148,138,12,'#7d634b');rect(302,148,10,139,'#8d7053');rect(430,148,10,139,'#755b46');rect(312,160,118,82,'#d8c7aa');rect(319,169,104,60,'#efe4cf');rect(318,184,105,5,'#9a7b59');for(let i=0;i<6;i++)rect(326+i*14,164,9,18-i%2*3,['#71836b','#b97d65','#c9ad75'][i%3]);rect(298,242,146,14,'#9a7654');rect(304,238,134,12,'#c69d6e');rect(309,256,9,52,'#806249');rect(424,256,9,52,'#806249');rect(320,228,51,40,'#f7edcf');rect(371,228,53,40,'#fff5dc');rect(370,230,3,35,'#c9ad80');for(let i=0;i<5;i++){rect(328,236+i*5,33,1,'#b7a98e');rect(381,236+i*5,34,1,'#b7a98e');}if(window.lifeStudyFocusActive && posture==='study-chair' && !studyMotion.matches){
+ const phase=(t%12000)/1400;
+ if(phase<1){
+  const angle=Math.PI*phase,edge=372+49*Math.cos(angle),lift=16*Math.sin(angle);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(372,229);
+  ctx.quadraticCurveTo((372+edge)/2,229-lift,edge,229-lift*.6);
+  ctx.lineTo(edge,267-lift*.6);
+  ctx.quadraticCurveTo((372+edge)/2,267-lift,372,267);
+  ctx.closePath();
+  ctx.fillStyle=phase<.5?'#fff9e4':'#eddbb2';
+  ctx.fill();
+  ctx.strokeStyle='#cbb382';
+  ctx.stroke();
+  ctx.restore();
+ }
+}
+rect(336,224,72,4,'#879b72');rect(353,273,39,18,'#74816a');rect(348,289,49,12,'#8b9877');rect(353,301,6,18,'#66684f');rect(387,301,6,18,'#66684f');label('STUDY DESK',371,335);
 {const p=roomPrefs.layout.study||{x:0,y:0};Object.assign(studyNotebookHit.style,{left:(320+p.x)/9.6+'%',top:(225+p.y)/6.5+'%',width:104/9.6+'%',height:46/6.5+'%'});studyNotebookHit.hidden=roomEditing||['dream','office','family'].includes(roomPrefs.activeSpace);}
 ctx.restore();
 // Desk and clock.

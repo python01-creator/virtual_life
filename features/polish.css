@@ -104,3 +104,36 @@ body button[data-hq-month]{width:100%;margin:0 0 12px;color:#285647;font-weight:
  & p{margin:6px 0 0;font-size:15px;color:#435748}
  & small{font-size:13px}
 }
+
+#hq-month .work-report{margin-top:8px;background:#edf1e7;border-radius:12px;padding:0 12px}
+#hq-month .work-report summary{cursor:pointer;padding:12px 0;font-weight:650;font-size:15px}
+#hq-month .work-report[open]{padding-bottom:12px}
+.work-ratio{height:9px;border-radius:8px;margin:10px 0;background:linear-gradient(to right,#34745c var(--office),#9586c9 var(--office))}
+#hq-month .month-grid{touch-action:pan-y pinch-zoom}
+#hq-month .month-add{float:right;font-size:14px;background:#e6eddf;border-radius:12px;padding:0 9px;margin:-7px -5px 0 0}
+#hq-month section{display:flow-root}
+#hq-month section p:first-of-type{clear:both;padding-top:4px}
+.focus-tally{font-size:15px;font-weight:600;color:#285647;margin:0 0 12px;font-variant-numeric:tabular-nums}
+@media(max-height:720px){
+ #hq-month{padding:10px;max-height:97dvh}
+ #hq-month .eyebrow{display:none}
+ #hq-month h2{font-size:18px}
+ #hq-month .month-grid{margin:6px 0;row-gap:1px}
+ #hq-month .month-grid button{min-height:35px}
+ #hq-month .month-summary div{padding:5px 0}
+ #hq-month .month-nav{margin:4px 0}
+ #hq-month section{padding:10px}
+ #hq-month .work-report summary{padding:8px 0}
+}
+#hq-month .work-report p{margin-top:0}
+#hq-month .work-report p:nth-last-child(-n+2){display:inline-block;margin-right:10px;font-size:14px}
+#panel #panel-content #modal-time[data-done=true]::after{content:attr(data-mode) ' 완료'}
+#panel #modal-time[data-mode="휴식"]::before{
+ content:"";position:absolute;left:50%;top:12%;width:44px;height:38px;transform:translateX(-50%);
+ background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 38'%3E%3Cg stroke='%23975425' stroke-width='2' fill='none'%3E%3Cpath d='M33 17q15 -1 6 9l-7 2M6 34h32'/%3E%3Cpath fill='%23efd0a6' d='M9 15h25q0 18 -12 18T9 15Z'/%3E%3Cellipse cx='21.5' cy='15' rx='12' ry='3' fill='%23824d35'/%3E%3Cpath d='M17 9Q13 6 17 2M25 9Q21 6 25 2'/%3E%3C/g%3E%3C/svg%3E")
+}
+@media(max-height:690px){#panel #modal-time[data-mode="휴식"]::before{height:23px;top:10%}}
+@media(prefers-reduced-motion:no-preference){
+ #panel #modal-time[data-mode="휴식"]::before{animation:coffee-sip 6s infinite ease-in-out}
+ @keyframes coffee-sip{0%,60%,100%{transform:translateX(-50%)}75%,83%{transform:translate(-55%,-5px) rotate(-14deg)}}
+}

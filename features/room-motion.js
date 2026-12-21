@@ -207,12 +207,25 @@
  function drawMongleSprite(time, guest) {
   if (!pet || !mongleImage.complete || !mongleImage.naturalWidth) return;
   if (guest&&drawBedtimePet('mongle',mongleImage,mongle,guest,time))return;
-  if ((guest || window.lifeBedroomPetResting) && mongleRestImage.naturalWidth) {
+  const nap=window.lifeStudyFocusActive && !guest && !mongle.row && Date.now()>=mongle.until && posture==='study-chair';
+  if ((nap || guest || window.lifeBedroomPetResting) && mongleRestImage.naturalWidth) {
    const {x,y} = guest || mongle;
    const width = 54;
    const height = width * mongleRestImage.naturalHeight / mongleRestImage.naturalWidth;
    ac.imageSmoothingEnabled = true;
-   ac.drawImage(mongleRestImage, x - width / 2, y + (guest ? 0 : 9) - height, width, height);
+   const rise=nap&&!reducedMotion.matches?Math.sin(time/670)*1.2:0;
+   ac.drawImage(mongleRestImage, x-width/2, y+(guest?0:9)-height-rise, width,height+rise);
+   if(nap&&!reducedMotion.matches){
+    ac.save();
+    ac.font='bold 13px system-ui';
+    ac.fillStyle='#5d493c';
+    for(let i=0;i<2;i++){
+     const f=(time/3300+i*.5)%1;
+     ac.globalAlpha=Math.sin(Math.PI*f);
+     ac.fillText('z',x+14+11*f,y-height+6-24*f);
+    }
+    ac.restore();
+   }
    return;
   }
   const row = mongleTiming[mongle.row] ? mongle.row : 0;

@@ -100,7 +100,7 @@
   if(!box.open)return;
   const raw=work.value?.value;
   const w=work.status==='fulfilled'?(raw==null?localRead()||empty():clean(raw)):null;
-  const events=calendar.value?.filter(r=>r.home===lifeHome.id&&!r.deleted&&r.kind==='schedule'&&typeof r.when==='string')
+  let events=calendar.value?.filter(r=>r.home===lifeHome.id&&!r.deleted&&r.kind==='schedule'&&typeof r.when==='string')
    .sort((a,b)=>a.when.localeCompare(b.when));
   const now=Date.now(),today=C.dateKey(now);
   const records=w?w.rows.concat(w.active?[{...w.active,end:now}]:[]):[];
@@ -118,6 +118,15 @@
    }
    const total=field=>days.reduce((sum,d)=>sum+field(d),0);
    const current=days.find(d=>d.key===selected);
+   const worked=total(d=>d.hours);
+   const count=days.filter(d=>d.hours>0).length;
+   const remote=total(d=>C.sum(d.rows,d.t,d.t+C.day,'remote',w?.lunchByDate));
+   const share=worked?Math.round(100*remote/worked):0;
+   const report=w?`<details class="work-report"><summary>월간 리포트 · ${count}일 근무</summary>
+    <p>근무일 평균 <b>${count?duration(worked/count):'—'}</b></p>
+    ${worked?`<div class="work-ratio" style="--office:${100-share}%"></div>
+    <p>회사 ${100-share}% · ${duration(worked-remote)}</p>
+    <p>재택 ${share}% · ${duration(remote)}</p>`:'<p>실근무 기록이 없어요.</p>'}</details>`:'';
    const dow='일월화수목금토';
    root.innerHTML=`
     <div class="month-nav"><button aria-label="이전 달">‹</button><strong>${month.slice(0,4)}년 ${Number(month.slice(5))}월</strong><button aria-label="다음 달">›</button><button>오늘</button></div>
@@ -127,13 +136,14 @@
      <div>일정<b>${events?total(d=>d.items.length)+'건':'—'}</b></div>
     </div>
     ${!w||!events?'<p role="alert">'+(!w?'근무기록 ':'')+(!events?'일정 ':'')+'조회 실패 · 다시 열어 주세요.</p>':''}
+    ${report}
     <div class="month-grid">${[...dow].map(d=>'<small>'+d+'</small>').join('')}
      ${days.map((d,i)=>{
       const marks=[d.rows.length?'근무':'',d.leave?'연차':'',d.items.length?'일정':''];
       return `<button data-day="${d.key}" aria-label="${i+1}일 ${marks.join(' ')}" aria-pressed="${selected===d.key}" ${today===d.key?'aria-current="date"':''} ${i?'':'style="grid-column:'+(anchor.getUTCDay()+1)+'"'}>${i+1}<span>${marks.map((m,j)=>m?'<i class="mark'+j+'"></i>':'').join('')}</span></button>`;
      }).join('')}
     </div>
-    <section aria-live="polite"><strong>${Number(selected.slice(5,7))}월 ${Number(selected.slice(8))}일 · ${dow[new Date(current.t+12*C.hour).getUTCDay()]}요일</strong>
+    <section aria-live="polite"><button class="month-add">＋ 일정 추가</button><strong>${Number(selected.slice(5,7))}월 ${Number(selected.slice(8))}일 · ${dow[new Date(current.t+12*C.hour).getUTCDay()]}요일</strong>
     ${current.rows.length?'<p>실근무 '+duration(current.hours)+'</p>':''}
     ${current.rows.sort((a,b)=>a.start-b.start).map(r=>{
      const end=Math.min(r.end,r.stopAt||Infinity);
@@ -143,6 +153,25 @@
     ${current.items.map(e=>'<p><b>'+esc(e.when.slice(11,16)||'종일')+'</b>　'+esc(e.title)+'</p>').join('')}
     ${w&&events&&!current.rows.length&&!current.leave&&!current.items.length?'<p>등록된 근무와 일정이 없어요.</p>':''}
     </section><small>한국 시간 기준 · 점심시간 제외 · 조회 시점까지</small>`;
+   root.querySelector('.month-add').onclick=()=>{
+    window.lifeCalendar.addOn(root,selected,records=>{
+     if(records)events=records.filter(r=>r.kind==='schedule'&&typeof r.when==='string').sort((a,b)=>a.when.localeCompare(b.when));
+     draw();
+    });
+    box.scrollTop=0;
+   };
+   const grid=root.querySelector('.month-grid');
+   let start;
+   grid.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null;};
+   grid.ontouchend=e=>{
+    if(!start)return;
+    const end=e.changedTouches[0],dx=end.clientX-start.clientX;
+    if(Math.abs(dx)>48 && Math.abs(dx)>Math.abs(end.clientY-start.clientY)*1.6){
+     if(e.cancelable)e.preventDefault();
+     move(dx<0?1:0);
+    }
+    start=null;
+   };
    const nav=root.querySelectorAll('.month-nav button');
    function move(index){
     anchor.setUTCMonth(anchor.getUTCMonth()+(index===0?-1:1));
@@ -153,6 +182,7 @@
    nav.forEach((b,i)=>b.onclick=()=>move(i));
    for(const b of root.querySelectorAll('[data-day]'))b.onclick=()=>{
     selected=b.dataset.day;draw();
+    root.querySelector('section').scrollIntoView({block:'nearest'});
     root.querySelector('[aria-pressed=true]').focus({preventScroll:true});
    };
   }
