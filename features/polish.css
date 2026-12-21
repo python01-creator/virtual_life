@@ -159,3 +159,28 @@ body button[data-hq-month]{width:100%;margin:0 0 12px;color:#285647;font-weight:
  & p{background:#fff9ed;padding:12px;border-radius:12px;color:#664323;font-size:16px;word-break:keep-all}
  & .ghost{width:100%;min-height:44px;background:white;font-size:15px}
 }
+
+/* The signed-in header gains an account action after authentication. */
+html body .room-wrap>header .header-right button{
+ white-space:nowrap!important;line-height:1.35!important;flex-shrink:0!important;
+ max-width:none!important;justify-content:center;align-items:center;
+}
+@media(max-width:600px){
+ html body .room-wrap>header:has(#account-signout){
+  display:grid!important;grid-template-columns:minmax(0,1fr) 46px minmax(0,1fr);
+  gap:5px 7px!important;height:auto!important;max-height:none!important;
+  padding:4px 9px 8px!important;align-items:center;background:#fbf8ef!important;
+  & .header-right{display:contents!important}
+  & .brand{grid-area:1/1;translate:none!important;max-width:none!important;width:max-content!important}
+  & .brand-main{font-size:12px!important;letter-spacing:.04em!important;white-space:nowrap}
+  & #date{grid-area:1/2;position:static!important;justify-self:center;font-size:12px!important;white-space:nowrap;color:#536752!important}
+  & .header-right button{font-size:14px!important;min-height:42px!important;height:auto!important;width:100%!important;padding:6px 3px!important;border-radius:12px!important}
+  & #account-signout{grid-area:1/3;justify-self:end;width:auto!important;min-height:38px!important;padding:5px 7px!important;background:transparent!important;border:none!important;font-weight:500!important;color:#54655b!important}
+  & #place-rooms-button{grid-area:2/1}
+  & #commute-button{grid-area:2/2;font-size:20px!important;width:46px!important}
+  & #workday-status-button{grid-area:2/3}
+ }
+}
+@media(max-width:319px){
+ html body .room-wrap>header:has(#account-signout) #date{translate:10px 0}
+}
