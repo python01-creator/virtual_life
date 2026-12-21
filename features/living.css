@@ -21,3 +21,5 @@
 #living .living-actions button:last-child{background:#f6e1e4;color:#883f54}
 #living .living-next{font-size:14px;min-height:38px}
 #living button:disabled{opacity:.6}
+#living.solo :is(.living-actions,.living-needs){grid-template-columns:repeat(2,minmax(0,1fr))}
+#living.solo :is(.living-actions,.living-needs)>:last-child{display:none}
