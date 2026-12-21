@@ -23,3 +23,17 @@
 #living button:disabled{opacity:.6}
 #living.solo :is(.living-actions,.living-needs){grid-template-columns:repeat(2,minmax(0,1fr))}
 #living.solo :is(.living-actions,.living-needs)>:last-child{display:none}
+.living-thought{
+ position:absolute;z-index:17;pointer-events:none;white-space:nowrap;
+ padding:9px 15px;border-radius:21px;background:#fffdf4;color:#294c3e;
+ line-height:1.4;font-size:15px;font-weight:600;
+ box-shadow:0 3px 12px #38291626,0 0 0 1px #6354311a
+}
+.living-thought::after{
+ content:"";position:absolute;left:var(--point);bottom:-6px;width:10px;height:10px;
+ border-radius:50%;background:#fffdf4;box-shadow:5px 9px 0 -2px #fffdf4
+}
+@media(prefers-reduced-motion:no-preference){
+ .living-thought{animation:living-idea .28s ease-out}
+ @keyframes living-idea{from{opacity:0;transform:translateY(5px) scale(.96)}}
+}
