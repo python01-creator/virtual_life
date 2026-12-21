@@ -63,7 +63,10 @@
    String(train.line)!=='1001'?'서울시가 남은 시간을 제공하지 않았어요.':
    !window.hqLine1?.length?'시간표를 불러오지 못했어요.':
    '서울시 남은 시간 없음 · 현재 위치와 시간표로 추정하기 어려워요.';
-  return {train,fresh,estimate,reason,remaining:remaining!==null&&remaining>0&&!arriving?remaining:null,arriving,order:orderKey(train.orderKey)};
+  const outcome=!fresh?'stale':arriving?'arriving':reported!==null?(remaining>0?'provider':'expired'):
+   estimate?'estimated':String(train.line)!=='1001'?'unsupported':
+   !window.hqLine1?.length||!window.hqLine1Estimate?'unloaded':profile.issue||'elapsed';
+  return {outcome,train,fresh,estimate,reason,remaining:remaining!==null&&remaining>0&&!arriving?remaining:null,arriving,order:orderKey(train.orderKey)};
  }
  function chooseTrains(arrivals,filter,now){
   const seen=new Set();
@@ -75,7 +78,7 @@
    if(seen.has(t.id))return false;
    seen.add(t.id);return true;
   }).map(t=>arrivalState(t,now,profiles.get(t)));
-  if(!rows.length)return {rows,uncertain:false};
+  if(!rows.length)return {rows,uncertain:false,issue:!arrivals.length?'empty':!candidates.length?'direction':'excluded'};
   const sameDirection=rows.every(r=>r.train.line===rows[0].train.line&&r.train.direction===rows[0].train.direction);
   const orderKnown=sameDirection&&rows.every(r=>r.order&&r.order.direction===rows[0].order.direction)&&new Set(rows.map(r=>r.order.rank)).size===rows.length;
   if(orderKnown)return {rows:rows.sort((a,b)=>a.order.rank-b.order.rank).slice(0,2),uncertain:false};
@@ -120,7 +123,7 @@
    const filter=prefs[mode==='out'?'outToward':'backToward']?.trim();
    const now=Date.now();
    const clock=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'});
-   const {rows,uncertain}=chooseTrains(result.arrivals||[],filter,now);
+   const {rows,uncertain,issue}=chooseTrains(result.arrivals||[],filter,now);
    const filterLabel=filter?`${esc(filter)} 방향`:'양방향 · 타는 방향 확인';
    box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(uncertain?'<p class="commute-note">도착 순서 확인 필요 · 조회된 열차 전체 표시</p>':'')+(rows.length?rows.map(({train,fresh,remaining,arriving,estimate,reason})=>{
     const messages=[...new Set([train.message,train.position].filter(line=>typeof line==='string'&&line.trim()))];
@@ -131,6 +134,13 @@
     const sourceTime=train.receivedAt?`원본 생성 ${esc(train.receivedAt)}`:'원본 생성 시각 없음';
     return `<article class="commute-train"><div class="commute-train-route">${esc(route)}</div><div class="commute-train-time"><strong>${esc(timing)}</strong></div>${fresh&&!arriving&&remaining===null&&!estimate?'<small class="commute-position">'+reason+'</small>':''}${messages.map(line=>`<small class="commute-position">${esc(line)}</small>`).join('')}<small class="commute-position">${sourceTime}</small></article>`;
    }).join(''):'<p class="commute-empty">표시할 열차가 없어요. 방향 필터나 운행시간을 확인해 주세요.</p>')+`<small class="commute-updated">조회 ${esc(clock.format(now))} · 서울 열린데이터광장</small>`;
+   // Report failed displays only. Never forward a train, user setting or free text.
+   const counts={};
+   for(const {outcome} of rows)counts[outcome]=(counts[outcome]||0)+1;
+   if(issue)counts[issue]=1;
+   if(Object.keys(counts).some(k=>!['provider','estimated','arriving'].includes(k))){
+    Promise.resolve().then(()=>cloud.reportCommuteDisplay?.(counts)).catch(()=>{});
+   }
   }catch{if(active()&&results()===box)box.textContent='연결하지 못했어요. 다시 확인해 주세요.';}finally{if(request===box)request=null;}
  }
  async function open(){

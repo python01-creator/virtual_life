@@ -1,0 +1,125 @@
+// Optional life play. No calls to the diary, work, calendar or focus writers.
+(async()=>{
+ await window.lifeAppReady;
+ const room=document.querySelector('.room-wrap'),view=room.querySelector('.room-viewport');
+ const launch=document.createElement('button'),panel=document.createElement('section');
+ launch.className='living-toggle';
+ launch.type='button';
+ launch.textContent='🌱 생활';
+ launch.setAttribute('aria-expanded','false');
+ launch.setAttribute('aria-controls','living');
+ view.append(launch);
+ panel.id='living';
+ panel.hidden=true;
+ panel.setAttribute('aria-label','생활 시뮬레이션');
+ room.querySelector('.room-reminder').before(panel);
+ const actions=[
+  {name:'낮잠',icon:'☾',goal:'rest',pose:'lie',change:[36,-6,-4],doing:'포근한 낮잠',wish:'소파에서 쉬고 싶어요'},
+  {name:'독서',icon:'📖',goal:'focus',pose:'desk',change:[-12,32,-6],doing:'한 장 더 읽는 중',wish:'읽던 책이 궁금해요'},
+  {name:'놀기',icon:'🐾',change:[-8,-4,35],doing:'몽글이와 놀아요',wish:'몽글이가 보고 싶어요'}
+ ];
+ const names=['기운','호기심','친밀감'];
+ panel.innerHTML=`<div class="living-head"><b></b><button type="button" aria-pressed="false">자율 행동</button><button type="button" aria-label="생활 모드 닫기">×</button></div>
+ <div class="living-needs">${names.map(n=>`<div>${n} <strong></strong><progress aria-label="${n}" max="100"></progress></div>`).join('')}</div>
+ <div class="living-actions">${actions.map(a=>`<button type="button">${a.icon} ${a.name}</button>`).join('')}</div>
+ <div class="living-next"><span></span><button type="button">취소</button></div>`;
+ const [auto,exit]=panel.querySelectorAll('.living-head button');
+ const cancel=panel.querySelector('.living-next button'),message=panel.querySelector('.living-next span');
+ const tasks=[...panel.querySelectorAll('.living-actions button')];
+ const bars=[...panel.querySelectorAll('progress')];
+ const key='life-play-v1:'+window.lifeCloud?.userId+':'+lifeHome.id;
+ let needs=[68,46,57],active=null,queue=[],free=false,idle=0,notice='';
+ try{
+  const old=JSON.parse(localStorage.getItem(key));
+  if(Array.isArray(old)&&old.length===3&&old.every(n=>Number.isFinite(n)&&n>=0&&n<=100))needs=old;
+ }catch{}
+ const available=()=>lifePage==='room'&&!roomEditing&&roomPrefs.activeSpace==='current'&&window.lifeInterior?.scene()==='study'&&!room.classList.contains('focus-on');
+ const lowest=()=>needs.indexOf(Math.min(...needs));
+ function paint(){
+  room.dataset.activity=active&&!active.walk?['sleep','read','play'][actions.indexOf(active.action)]:'';
+  panel.querySelector('b').textContent=active?(active.walk?'이동 중 · '+active.action.name:active.action.doing):Math.min(...needs)>=65?'기분 좋은 하루':actions[lowest()].wish;
+  bars.forEach((bar,i)=>{
+   bar.value=needs[i];
+   bar.previousElementSibling.textContent=Math.round(needs[i]);
+  });
+  auto.setAttribute('aria-pressed',String(free));
+  tasks.forEach((button,i)=>{
+   button.disabled=queue.length>=3;
+   button.title=names[i]+' +'+actions[i].change[i];
+  });
+  message.textContent=queue.length?'다음 · '+queue.map(a=>a.name).join(' → '):notice||(active?'다음 행동을 골라 보세요':'원하는 행동을 눌러 보세요');
+  cancel.hidden=!active&&!queue.length;
+  if(!active||active.walk)launch.textContent='🌱 생활';
+  else launch.textContent=active.action.icon+' '+Math.ceil(active.left/4)+'초';
+ }
+ function stop(){
+  if(active?.walk)window.lifeRoomInteraction.cancel();
+  if(active?.action.pose&&posture===active.action.pose)standUp();
+  active=null;queue=[];free=false;idle=0;notice='';paint();
+ }
+ function close(){
+  stop();panel.hidden=true;room.classList.remove('living-on');
+  launch.setAttribute('aria-expanded','false');
+ }
+ function begin(action){
+  const obj=objects.find(o=>o.id===action.goal);
+  const x=obj?obj.x+obj.w/2:mongle.x,y=obj?obj.y+obj.h+20:mongle.y;
+  const job={action,walk:true,left:24,timeout:60};
+  active=job;notice='';idle=0;
+  const arrived=()=>{
+   if(active!==job||!available())return;
+   job.walk=false;
+   if(action.pose)pose(action.pose);
+   else patMongle();
+   // The action is already announced in the panel. Keep the queue unobstructed.
+   document.getElementById("toast").style.display="none";
+   paint();
+  };
+  if(!window.lifeRoomInteraction.walkTo(x,y,arrived)){stop();notice='이동할 수 없어요';}
+  paint();
+ }
+ launch.onclick=()=>{
+  if(!panel.hidden){close();return;}
+  if(!available())return;
+  panel.hidden=false;room.classList.add('living-on');launch.setAttribute('aria-expanded','true');paint();
+  panel.scrollIntoView({block:'nearest'});
+ };
+ exit.onclick=close;
+ cancel.onclick=stop;
+ auto.onclick=()=>{free=!free;idle=0;paint();};
+ tasks.forEach((button,i)=>button.onclick=()=>{
+  if(active||queue.length)queue.push(actions[i]);else begin(actions[i]);
+  paint();
+ });
+ function interrupt(){if(!panel.hidden&&(active||free))stop();}
+ document.addEventListener('pointerdown',e=>{
+  if(!panel.contains(e.target)&&!launch.contains(e.target))interrupt();
+ },true);
+ document.addEventListener('keydown',e=>{
+  if(/^(Arrow|[wasd]$|Escape)/i.test(e.key))interrupt();
+ },true);
+ setInterval(()=>{
+  launch.hidden=!available();
+  if(panel.hidden)return;
+  if(!available()){close();return;}
+  if(document.hidden)return;
+  if(document.querySelector('dialog[open]')){interrupt();return;}
+  if(!active){
+   if(++idle%40===0){needs=needs.map(n=>Math.max(0,n-1));paint();}
+   if(queue.length)begin(queue.shift());
+   else if(free&&idle>=8&&Math.min(...needs)<65)begin(actions[lowest()]);
+   return;
+  }
+  if(active.walk){if(--active.timeout<=0)stop();return;}
+  const a=active.action;
+  if(a.pose&&posture!==a.pose){stop();return;}
+  if(!a.pose&&active.left===12){mongle.row=3;mongle.until=Date.now()+2400;}
+  needs=needs.map((n,i)=>Math.max(0,Math.min(100,n+a.change[i]/24)));
+  if(--active.left===0){
+   if(a.pose)standUp();
+   active=null;idle=0;notice=a.name+' 완료 · '+names[actions.indexOf(a)]+' 상승';
+   try{localStorage.setItem(key,JSON.stringify(needs));}catch{}
+  }
+  paint();
+ },250);
+})();

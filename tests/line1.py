@@ -23,7 +23,7 @@ with sync_playwright() as pw:
        {...base,position:''},{...base,receivedAt:new Date(Date.now()-130000).toISOString()},
        {...base,line:'1002'},{...base,arrivalCode:'2'},
        {...base,trainType:'급행',destination:hqLine1.find(x=>x[1]&&x[2].some(s=>s[0]===next))[2].at(-1)[0]}];
-     window.lifeCloud={getSetting:()=>({home,work:'B',outToward:next,backToward:next}),
+     window.lifeCloud={reportCommuteDisplay:counts=>window.diag=counts,getSetting:()=>({home,work:'B',outToward:next,backToward:next}),
       setSetting:()=>write++,getCommuteArrivals:()=>{read++;return {arrivals}}};
     }""")
     p.add_script_tag(path='features/commute.js')
@@ -35,3 +35,4 @@ with sync_playwright() as pw:
     assert actual[3]=='도착 시간 미확인'
     assert actual[4:]==[f"약 {p.evaluate('expected')}분 후 · 위치·시간표 추정",'약 7분 8초 후','도착 시간 미확인','최신 정보 확인 필요','도착 시간 미확인']
     assert p.evaluate('[read,write]')==[1,0]
+    assert p.evaluate('diag')=={'estimated':5,'position':2,'stale':1,'unsupported':1,'provider':1}

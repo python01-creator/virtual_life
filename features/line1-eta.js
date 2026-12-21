@@ -20,18 +20,19 @@ window.hqLine1Estimate=function(train,station){
  const exact=profiles.filter(([ids])=>ids.includes(no));
  // A missing terminus can still leave an unambiguous local segment.
  const candidates=exact.length?exact:profiles.length?profiles:!express&&next?service:[];
- if(!candidates.length)return {};
+ if(!candidates.length)return {issue:'service'};
  // Only infer a bypass on the same corridor, never on another branch.
  const corridor=express&&window.hqLine1.some(([,fast,stops])=>{
   const i=stops.findIndex(s=>normalize(s[0])===target);
   return !fast&&i>=0&&next&&normalize(stops[i+1]?.[0])===next;
  });
  const times=[];
- let skipped=0;
+ let skipped=0,segment=false;
  for(const [,,stops] of candidates){
   const to=stops.findIndex(s=>normalize(s[0])===target);
   if(to<0){skipped++;continue;}
   if(next&&normalize(stops[to+1]?.[0])!==next)continue;
+  segment=true;
   let from=stops.findIndex(s=>normalize(s[0])===position);
   if(from<0&&alternative)from=stops.findIndex(s=>normalize(s[0])===alternative);
   if(from<0||from>=to)continue;
@@ -40,7 +41,8 @@ window.hqLine1Estimate=function(train,station){
  }
  if(skipped===candidates.length&&corridor&&candidates.some(([,,stops])=>
   stops.some(s=>normalize(s[0])===next)))return {skip:true};
- if(!times.length||Math.max(...times)-Math.min(...times)>120)return {};
+ if(!times.length)return {issue:segment?'position':'segment'};
+ if(Math.max(...times)-Math.min(...times)>120)return {issue:'ambiguous'};
  times.sort((a,b)=>a-b);
  return {seconds:times[Math.floor(times.length/2)]};
 };

@@ -388,6 +388,35 @@
   }else if(phase!==null&&!reducedMotion.matches)drawWalkingAvatar(img,x,y,w,h,phase);
   else if(idle)drawIdle(img,x,y,w,h,t);
   else ac.drawImage(img,x-w/2,y-h+bob,w,h);
+   const activity=wrap.closest('.room-wrap')?.dataset.activity;
+   if(activity){
+    const wave=reducedMotion.matches?0:Math.sin(t/530);
+    ac.save();
+    if(activity==='read'){
+     ac.translate(x,y-h*.28+wave);
+     ac.fillStyle='#496557';
+     ac.fillRect(-16,-5,32,15);
+     ac.fillStyle='#fff3d6';
+     ac.fillRect(-15,-7,14,14);
+     ac.fillRect(1,-7,14,14);
+     ac.fillStyle='#b89970';
+     for(const col of [-12,4])for(let line=-4;line<5;line+=4)ac.fillRect(col,line,9,1);
+     if(!reducedMotion.matches){
+      const angle=Math.min(1,t%2400/760)*Math.PI;
+      ac.fillStyle='#e6ce9f';
+      ac.fillRect(0,-7-4*Math.sin(angle),14*Math.cos(angle),14);
+     }
+    }else{
+     ac.translate(x+18,y-h-6+wave*3);
+     ac.font='bold 19px system-ui';
+     ac.fillStyle=activity==='sleep'?'#555375':'#b44753';
+     ac.strokeStyle='#fff8e6';
+     ac.lineWidth=3;
+     const sign=activity==='sleep'?'z Z':'♥';
+     ac.strokeText(sign,0,0);ac.fillText(sign,0,0);
+    }
+    ac.restore();
+   }
    if(window.lifeInterior?.scene()==='office'&&!lying){
     const handX=x+w*.26,handY=y-h*.32+bob;
     ac.save();

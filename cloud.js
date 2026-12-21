@@ -265,6 +265,10 @@
     if(error)throw error;
     return data?.length?row.updated_at:false;
   }
+  async function reportCommuteDisplay(counts) {
+    if (!currentUser) return;
+    await client.functions.invoke('commute-display',{body:{kind:'eta_v1',counts}});
+  }
   async function getCommuteArrivals(station) {
     await requireUser();
     const {data,error}=await client.functions.invoke('commute-arrivals',{body:{station}});
@@ -285,7 +289,7 @@
     return count || 0;
   }
 
-  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, getSettingRevision, compareAndSetSetting, getCommuteArrivals, countRecords };
+  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, getSettingRevision, compareAndSetSetting, getCommuteArrivals, reportCommuteDisplay, countRecords };
 
 /* PRIVATE_ALBUM_API_V1 */
 const albumResult=async request=>{const {data,error}=await request;if(error)throw error;return data;};
