@@ -38,6 +38,40 @@
  const petHere=()=>!!window.lifeRoomActors?.petVisible();
  let withPet=false;
  const lowest=()=>needs.indexOf(Math.min(...needs.slice(0,withPet?3:2)));
+ const bubble=document.createElement('div');
+ bubble.className='living-thought';
+ bubble.hidden=true;
+ bubble.setAttribute('role','status');
+ view.append(bubble);
+ const ideas=[
+  ['눈이 스르르 감겨…','소파에서 좀 쉴까?'],
+  ['그 책, 다음 장이 궁금해.','책갈피를 어디에 뒀더라?'],
+  ['몽글이랑 놀까?','몽글아, 이리 와!'],
+  ['오늘은 여유가 있네.','잠깐 멍 때려도 좋겠다.']
+ ];
+ let idea=-1,until=0,turn=0;
+ function think(){
+  if(active||queue.length||panel.hidden)return;
+  const i=lowest();
+  idea=needs[i]<65?i:3;
+  bubble.textContent=ideas[idea][turn++%2];
+  until=performance.now()+3500;
+  positionThought();
+ }
+ function positionThought(){
+  if(idea<0||performance.now()>=until||panel.hidden||active||queue.length||
+     document.hidden||document.querySelector('dialog[open]')||posture!=='stand'||(idea===2&&!petHere())){bubble.hidden=true;return;}
+  const layer=document.querySelector('#room-actors').getBoundingClientRect();
+  const box=view.getBoundingClientRect();
+  const x=layer.left-box.left+player.x*layer.width/960;
+  const y=layer.top-box.top+(player.y-62)*layer.height/(650+portraitFloorDepth);
+  if(x<10||x>box.width-10||y<0||y>box.height-20){bubble.hidden=true;return;}
+  bubble.hidden=false;
+  const left=Math.max(6,Math.min(x-bubble.offsetWidth/2,box.width-bubble.offsetWidth-6));
+  bubble.style.left=left+'px';
+  bubble.style.top=Math.max(56,y-bubble.offsetHeight-12)+'px';
+  bubble.style.setProperty('--point',Math.max(15,Math.min(bubble.offsetWidth-20,x-left))+'px');
+ }
  function checkPet(){
   const visible=petHere();
   if(!visible){
@@ -52,6 +86,7 @@
  }
  function paint(){
   checkPet();
+  if(active||queue.length||panel.hidden){idea=-1;bubble.hidden=true;}
   room.classList.toggle('living-with-pet',active?.action===actions[2]);
   room.dataset.activity=active&&!active.walk?['sleep','read','play'][actions.indexOf(active.action)]:'';
   panel.querySelector('b').textContent=active?(active.walk?'이동 중 · '+active.action.name:active.action.doing):needs[lowest()]>=65?'기분 좋은 하루':actions[lowest()].wish;
@@ -75,7 +110,7 @@
   active=null;queue=[];free=false;idle=0;notice='';paint();
  }
  function close(){
-  stop();panel.hidden=true;room.classList.remove('living-on');
+  bubble.hidden=true;idea=-1;stop();panel.hidden=true;room.classList.remove('living-on');
   launch.setAttribute('aria-expanded','false');
  }
  function begin(action){
@@ -106,11 +141,11 @@
   if(!panel.hidden){close();return;}
   if(!available())return;
   panel.hidden=false;room.classList.add('living-on');launch.setAttribute('aria-expanded','true');paint();
-  panel.scrollIntoView({block:'nearest'});
+  panel.scrollIntoView({block:'nearest'});idle=0;think();
  };
  exit.onclick=close;
  cancel.onclick=stop;
- auto.onclick=()=>{free=!free;idle=0;paint();};
+ auto.onclick=()=>{free=!free;idle=0;paint();think();};
  tasks.forEach((button,i)=>button.onclick=()=>{
   if(i===2&&!petHere()){paint();return;}
   if(active||queue.length)queue.push(actions[i]);else begin(actions[i]);
@@ -127,13 +162,18 @@
   launch.hidden=!available();
   if(panel.hidden)return;
   if(!available()){close();return;}
+  positionThought();
   if(document.hidden)return;
   if(document.querySelector('dialog[open]')){interrupt();return;}
   if(withPet!==petHere()||((active?.action===actions[2]||queue.includes(actions[2]))&&!petPresent()))paint();
   if(!active){
    if(++idle%40===0){needs=needs.map((n,i)=>i===2&&!withPet?n:Math.max(0,n-1));paint();}
+   if(idle%60===0||idle===1&&idea<0)think();
    if(queue.length)begin(queue.shift());
-   else if(free&&idle>=8&&needs[lowest()]<65)begin(actions[lowest()]);
+   else if(free&&needs[lowest()]<65){
+    if(idea!==lowest()){idle=0;think();}
+    else if(idle>=8)begin(actions[idea]);
+   }
    return;
   }
   if(active.walk){if(--active.timeout<=0)stop();return;}
