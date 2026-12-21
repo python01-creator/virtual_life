@@ -137,3 +137,25 @@ body button[data-hq-month]{width:100%;margin:0 0 12px;color:#285647;font-weight:
  #panel #modal-time[data-mode="휴식"]::before{animation:coffee-sip 6s infinite ease-in-out}
  @keyframes coffee-sip{0%,60%,100%{transform:translateX(-50%)}75%,83%{transform:translate(-55%,-5px) rotate(-14deg)}}
 }
+
+#diary-form .day-recap{
+ overflow-anchor:none;
+ background:#e9efe3;border-radius:17px;padding:0 12px;margin:12px 0 18px;color:#284f40;
+ & summary{display:block;cursor:pointer;font-size:16px;font-weight:700;padding:13px 0}
+ & summary::-webkit-details-marker{display:none}
+ & summary>span:first-child:after{content:'펼치기 ⌄';float:right;font-size:14px;font-weight:500}
+ &[open] summary>span:first-child:after{content:'접기 ⌃'}
+ & .recap-values{display:grid;grid-template-columns:1.25fr 1fr 1fr;text-align:center;margin-top:12px;font-size:13px;font-weight:500}
+ & .recap-values span+span{border-left:1px solid #cbd8c6}
+ & b{display:block;font-size:16px;margin-top:3px}
+ & .recap-more{border-top:1px solid #cbd8c6;padding:12px 0;font-size:15px}
+ & .recap-chart{display:grid;grid-template-columns:repeat(7,1fr);margin:8px 0}
+ & .recap-chart button{height:78px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;border:0;padding:6px 0;font-size:14px;background:transparent;color:#285647;border-radius:12px}
+ & .recap-chart i{background:#76a588;width:12px;border-radius:6px;height:max(3px,var(--height))}
+ & .recap-chart [aria-pressed=true]{background:white;font-weight:700}
+ & [aria-pressed=true] i{background:#285647}
+ & small{font-size:14px}
+ & ul{list-style:none;padding:0;overflow-wrap:anywhere;line-height:1.7}
+ & p{background:#fff9ed;padding:12px;border-radius:12px;color:#664323;font-size:16px;word-break:keep-all}
+ & .ghost{width:100%;min-height:44px;background:white;font-size:15px}
+}

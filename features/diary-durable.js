@@ -53,10 +53,70 @@
  }
  function collect(item=active){if(!item||!owner())return;const v=readForm(item.form);if(JSON.stringify(v)===item.last)return;item.last=JSON.stringify(v);item.sync.edit(v);}
  async function flush(item=active){if(!item||!owner())return false;collect(item);return item.sync.flush();}
+ function addRecap(form,date){
+  const home=lifeHome.id;
+  const box=document.createElement('details');
+  box.className='day-recap';
+  box.ontoggle=()=>{if(box.open)box.closest('dialog')?.scrollTo(0,0);};
+  box.innerHTML=`<summary><span>하루 돌아보기</span><span class="recap-values">
+   <span>실근무<b>조회 중</b></span><span>집중<b>—</b></span><span>할 일 완료<b>—</b></span>
+  </span></summary>
+  <div class="recap-more"><strong>7일간 집중 시간</strong>
+   <div class="recap-chart"></div><small></small>
+   <ul></ul><p></p><button class="ghost" type="button">다른 질문 보기</button>
+  </div>`;
+  const [work,focus,tasks]=box.querySelectorAll('b');
+  const list=taskHistoryOn(date);
+  tasks.textContent=list.length?list.filter(t=>t.done).length+' / '+list.length:'등록 없음';
+  for(const item of list){
+   const li=document.createElement('li');
+   li.textContent=(item.done?'✓ 완료 · ':'○ 남음 · ')+item.text;
+   box.querySelector('ul').append(li);
+  }
+  const prompts=['오늘 다시 떠올리고 싶은 순간은 언제였나요?','오늘 나를 편안하게 해 준 건 무엇이었나요?','내일의 나에게 어떤 말을 건네고 싶나요?','작은 일이라도 스스로 칭찬하고 싶은 게 있나요?'];
+  let index=Math.abs(Date.parse(date)/86400000)%prompts.length;
+  const question=box.querySelector('p');
+  question.textContent=prompts[index];
+  box.querySelector('button').onclick=()=>{index=(index+1)%prompts.length;question.textContent=prompts[index];};
+  const chart=box.querySelector('.recap-chart');
+  const caption=box.querySelector('small');
+  try{
+   const days=Array.from({length:7},(_,i)=>{
+    const day=new Date(Date.parse(date)-(6-i)*86400000);
+    const key=day.toISOString().slice(0,10);
+    const row=JSON.parse(localStorage.getItem('hq-focus-v1:'+user+':'+home+':'+key));
+    return {label:'일월화수목금토'[day.getUTCDay()],key,seconds:row?.seconds||0,count:row?.count||0};
+   });
+   const peak=Math.max(60,...days.map(d=>d.seconds));
+   const minutes=s=>s>0&&s<60?'1분 미만':Math.floor(s/60)+'분';
+   focus.textContent=minutes(days[6].seconds);
+   const show=d=>{caption.textContent=d.key.slice(5).replace('-','/')+' · '+minutes(d.seconds)+' · '+d.count+'회 완료 (이 기기)';};
+   for(const day of days){
+    const bar=document.createElement('button');
+    bar.type='button';
+    bar.setAttribute('aria-label',day.key+' 집중 '+minutes(day.seconds));
+    bar.innerHTML='<i></i>'+day.label;
+    bar.style.setProperty('--height',Math.round(42*day.seconds/peak)+'px');
+    bar.onclick=()=>{
+     for(const other of chart.children)other.setAttribute('aria-pressed',String(other===bar));
+     show(day);
+    };
+    chart.append(bar);
+   }
+   chart.lastChild.setAttribute('aria-pressed','true');
+   show(days[6]);
+  }catch{caption.textContent='이 기기의 집중 기록을 읽지 못했어요.';}
+  form.querySelector('#diary-date').closest('label').after(box);
+  window.hqWorkSummary?.(date,home).then(value=>{
+   if(owner()&&box.isConnected&&home===lifeHome.id)work.textContent=value;
+  }).catch(()=>{work.textContent='조회 실패';});
+  if(!window.hqWorkSummary)work.textContent='—';
+ }
  const originalForm=diaryForm;
  diaryForm=function(date){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!owner())return;clearTimeout(timer);if(active&&active.form.isConnected)flush(active);originalForm(date);const form=document.querySelector('#diary-form');if(!form)return;const drafts=savedDrafts(date),draft=drafts.find(r=>r.draft.__hqSync)?.draft,existing=diaryFind(date),initial=draft||{title:existing?.title||'',...(existing?.diary||{})};
   for(const k of ['title','events','thoughts','gratitude','tomorrow'])form.elements[k].value=initial[k]||'';
   for(const r of form.querySelectorAll('[name=mood]'))r.checked=r.value===initial.mood;
+  try{addRecap(form,date);}catch{/* Keep the editor available if the summary is unavailable. */}
   active=makeSession(date,form,draft,existing);const item=active;item.last=JSON.stringify(readForm(form));
   const note=form.querySelector('.life-note');if(note)note.textContent='입력 후 약 1초 뒤 본인 계정의 서버에 자동 저장해요. 통신 오류 때는 이 기기 초안으로 복구할 수 있어요. 서버 관리자도 읽을 수 없는 암호화 일기장은 아니에요.';
   form.querySelector('#diary-save').textContent='지금 서버에 저장';form.querySelector('#diary-draft-save').textContent='글 파일로 보관';form.querySelector('#diary-draft-save').onclick=()=>lifeDownload(date+'-미저장-일기.txt',diaryMarkdown({title:form.elements.title.value||date+'의 일기',when:date,body:diaryBody(readForm(form)),diary:readForm(form)}),'text/plain;charset=utf-8');
