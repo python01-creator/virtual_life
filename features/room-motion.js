@@ -151,7 +151,7 @@
    mongleSpeed = 0;
    nextFollowCheck = 0;
   }
-  const canFollow = !window.lifeBedroomPetResting && Date.now() >= mongle.until &&
+  const canFollow = !wrap.closest(".living-with-pet") && !window.lifeBedroomPetResting && Date.now() >= mongle.until &&
    posture === 'stand' && lifePage === 'room' && !roomEditing && !document.querySelector('dialog[open]');
   if (!canFollow) {
    mongleSpeed = 0;
@@ -333,7 +333,18 @@
   ac.restore();
   return true;
  }
- window.lifeRoomActors={resize(){resolutionDirty=true;},begin(){window.lifeFollowRoom?.();syncResolution();human=pet=null;ac.clearRect(0,0,960,650+portraitFloorDepth);},end(t){
+ let petDrawn=false;
+ function petPresent(){return petDrawn&&!!mongleImage.naturalWidth&&!window.lifeBedroomPetResting&&!roomPrefs.mongleStaysInBedroom;}
+ function petVisible(){
+  if(!petPresent())return false;
+  const world=layer.getBoundingClientRect(),view=wrap.closest('.room-viewport')?.getBoundingClientRect();
+  if(!view||!world.width)return false;
+  const x=world.left+mongle.x*world.width/worldWidth;
+  const y=world.top+(mongle.y-20)*world.height/(worldHeight+portraitFloorDepth);
+  return x>=view.left+10&&x<=view.right-10&&y>=view.top+10&&y<=view.bottom-10;
+ }
+ window.lifeRoomActors={petPresent,petVisible,resize(){resolutionDirty=true;},begin(){window.lifeFollowRoom?.();syncResolution();human=pet=null;ac.clearRect(0,0,960,650+portraitFloorDepth);},end(t){
+  petDrawn=!!pet;
   const petPoses=window.lifeBedroomPetPoses?.() || {};
   if(!petPoses.mongle)bedtimeWalks.clear();
   if(!human)previousPose=null;
