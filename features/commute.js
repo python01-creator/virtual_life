@@ -34,7 +34,7 @@
   if(!filter)return true;
   const label=String(train.toward??'');
   const parts=label.split(/\s*[-–—]\s*/);
-  const next=parts.length>1?directionName(parts[parts.length-1]):'';
+  const next=parts.length>1?directionName(parts[parts.length-1].replace(/\s*\((?:급행|특급|일반)\)\s*$/,'')):'';
   const dest=directionName(train.destination||parts[0]).replace(/(?:급행|특급)?행$/,'').replace(/(?:급행|특급)$/,'');
   const target=directionName(filter);
   if(!target)return true;
@@ -57,9 +57,13 @@
   const status=String(train.arrivalCode??'');
   const remaining=reported===null||!fresh?null:Math.ceil(reported-Math.max(0,age));
   const arriving=fresh&&['0','1'].includes(status);
-  const estimate=fresh&&!arriving&&reported===null&&profile.seconds>0
-   ?Math.round((profile.seconds-Math.max(0,age))/60):0;
-  return {train,fresh,estimate,remaining:remaining!==null&&remaining>0&&!arriving?remaining:null,arriving,order:orderKey(train.orderKey)};
+  const inferred=fresh&&!arriving&&reported===null?profile.seconds-Math.max(0,age):0;
+  const estimate=inferred>0?(inferred<60?'1분 이내':'약 '+Math.round(inferred/60)+'분 후'):'';
+  const reason=reported!==null?'제공된 도착 예정 시간이 지났어요.':
+   String(train.line)!=='1001'?'서울시가 남은 시간을 제공하지 않았어요.':
+   !window.hqLine1?.length?'시간표를 불러오지 못했어요.':
+   '서울시 남은 시간 없음 · 현재 위치와 시간표로 추정하기 어려워요.';
+  return {train,fresh,estimate,reason,remaining:remaining!==null&&remaining>0&&!arriving?remaining:null,arriving,order:orderKey(train.orderKey)};
  }
  function chooseTrains(arrivals,filter,now){
   const seen=new Set();
@@ -118,14 +122,14 @@
    const clock=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Seoul'});
    const {rows,uncertain}=chooseTrains(result.arrivals||[],filter,now);
    const filterLabel=filter?`${esc(filter)} 방향`:'양방향 · 타는 방향 확인';
-   box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(uncertain?'<p class="commute-note">도착 순서 확인 필요 · 조회된 열차 전체 표시</p>':'')+(rows.length?rows.map(({train,fresh,remaining,arriving,estimate})=>{
+   box.innerHTML=`<p class="commute-direction">${filterLabel}</p>`+(uncertain?'<p class="commute-note">도착 순서 확인 필요 · 조회된 열차 전체 표시</p>':'')+(rows.length?rows.map(({train,fresh,remaining,arriving,estimate,reason})=>{
     const messages=[...new Set([train.message,train.position].filter(line=>typeof line==='string'&&line.trim()))];
-    const timing=!fresh?'최신 정보 확인 필요':arriving?(String(train.arrivalCode)==='0'?'진입 중':'도착'):(remaining!==null?'약 '+duration(remaining):estimate>0?'약 '+estimate+'분 후 · 위치·시간표 추정':'도착 시간 미확인');
+    const timing=!fresh?'최신 정보 확인 필요':arriving?(String(train.arrivalCode)==='0'?'진입 중':'도착'):(remaining!==null?'약 '+duration(remaining):estimate?estimate+' · 위치·시간표 추정':'도착 시간 미확인');
     const destination=String(train.destination||train.toward||'열차').split(/\s*[-–—]\s*/)[0];
     const name=train.destination&&!/행$/.test(destination)?destination+'행':destination;
     const route=[name,train.trainType&&train.trainType!=='일반'?train.trainType:''].filter(Boolean).join(' · ');
     const sourceTime=train.receivedAt?`원본 생성 ${esc(train.receivedAt)}`:'원본 생성 시각 없음';
-    return `<article class="commute-train"><div class="commute-train-route">${esc(route)}</div><div class="commute-train-time"><strong>${esc(timing)}</strong></div>${messages.map(line=>`<small class="commute-position">${esc(line)}</small>`).join('')}<small class="commute-position">${sourceTime}</small></article>`;
+    return `<article class="commute-train"><div class="commute-train-route">${esc(route)}</div><div class="commute-train-time"><strong>${esc(timing)}</strong></div>${fresh&&!arriving&&remaining===null&&!estimate?'<small class="commute-position">'+reason+'</small>':''}${messages.map(line=>`<small class="commute-position">${esc(line)}</small>`).join('')}<small class="commute-position">${sourceTime}</small></article>`;
    }).join(''):'<p class="commute-empty">표시할 열차가 없어요. 방향 필터나 운행시간을 확인해 주세요.</p>')+`<small class="commute-updated">조회 ${esc(clock.format(now))} · 서울 열린데이터광장</small>`;
   }catch{if(active()&&results()===box)box.textContent='연결하지 못했어요. 다시 확인해 주세요.';}finally{if(request===box)request=null;}
  }
