@@ -34,10 +34,27 @@
   if(Array.isArray(old)&&old.length===3&&old.every(n=>Number.isFinite(n)&&n>=0&&n<=100))needs=old;
  }catch{}
  const available=()=>lifePage==='room'&&!roomEditing&&roomPrefs.activeSpace==='current'&&window.lifeInterior?.scene()==='study'&&!room.classList.contains('focus-on');
- const lowest=()=>needs.indexOf(Math.min(...needs));
+ const petPresent=()=>!!window.lifeRoomActors?.petPresent();
+ const petHere=()=>!!window.lifeRoomActors?.petVisible();
+ let withPet=false;
+ const lowest=()=>needs.indexOf(Math.min(...needs.slice(0,withPet?3:2)));
+ function checkPet(){
+  const visible=petHere();
+  if(!visible){
+   if(!petPresent())queue=queue.filter(a=>a!==actions[2]);
+   if(active?.action===actions[2]&&(!active.walk||!petPresent())){
+    if(active.walk)window.lifeRoomInteraction.cancel();
+    active=null;idle=0;notice='';
+   }
+  }
+  withPet=visible;
+  panel.classList.toggle('solo',!visible);
+ }
  function paint(){
+  checkPet();
+  room.classList.toggle('living-with-pet',active?.action===actions[2]);
   room.dataset.activity=active&&!active.walk?['sleep','read','play'][actions.indexOf(active.action)]:'';
-  panel.querySelector('b').textContent=active?(active.walk?'이동 중 · '+active.action.name:active.action.doing):Math.min(...needs)>=65?'기분 좋은 하루':actions[lowest()].wish;
+  panel.querySelector('b').textContent=active?(active.walk?'이동 중 · '+active.action.name:active.action.doing):needs[lowest()]>=65?'기분 좋은 하루':actions[lowest()].wish;
   bars.forEach((bar,i)=>{
    bar.value=needs[i];
    bar.previousElementSibling.textContent=Math.round(needs[i]);
@@ -62,20 +79,27 @@
   launch.setAttribute('aria-expanded','false');
  }
  function begin(action){
+  if(action===actions[2]&&!petPresent()){paint();return;}
   const obj=objects.find(o=>o.id===action.goal);
   const x=obj?obj.x+obj.w/2:mongle.x,y=obj?obj.y+obj.h+20:mongle.y;
   const job={action,walk:true,left:24,timeout:60};
   active=job;notice='';idle=0;
   const arrived=()=>{
    if(active!==job||!available())return;
+   if(!action.pose&&(!petHere()||Math.hypot(player.x-mongle.x,player.y-mongle.y)>72)){
+    active=null;notice='가까이 다가갈 수 없어요';paint();return;
+   }
    job.walk=false;
-   if(action.pose)pose(action.pose);
+   if(action.pose){job.floor={x:player.x,y:player.y};pose(action.pose);}
    else patMongle();
    // The action is already announced in the panel. Keep the queue unobstructed.
    document.getElementById("toast").style.display="none";
    paint();
   };
-  if(!window.lifeRoomInteraction.walkTo(x,y,arrived)){stop();notice='이동할 수 없어요';}
+  if(!window.lifeRoomInteraction.walkTo(x,y,arrived,action.pose?undefined:(px,py)=>{
+   const d=Math.hypot(px-x,py-y);
+   return d>=40&&d<=65;
+  })){active=null;idle=0;free=false;notice='이동할 수 없어요';}
   paint();
  }
  launch.onclick=()=>{
@@ -88,6 +112,7 @@
  cancel.onclick=stop;
  auto.onclick=()=>{free=!free;idle=0;paint();};
  tasks.forEach((button,i)=>button.onclick=()=>{
+  if(i===2&&!petHere()){paint();return;}
   if(active||queue.length)queue.push(actions[i]);else begin(actions[i]);
   paint();
  });
@@ -104,19 +129,24 @@
   if(!available()){close();return;}
   if(document.hidden)return;
   if(document.querySelector('dialog[open]')){interrupt();return;}
+  if(withPet!==petHere()||((active?.action===actions[2]||queue.includes(actions[2]))&&!petPresent()))paint();
   if(!active){
-   if(++idle%40===0){needs=needs.map(n=>Math.max(0,n-1));paint();}
+   if(++idle%40===0){needs=needs.map((n,i)=>i===2&&!withPet?n:Math.max(0,n-1));paint();}
    if(queue.length)begin(queue.shift());
-   else if(free&&idle>=8&&Math.min(...needs)<65)begin(actions[lowest()]);
+   else if(free&&idle>=8&&needs[lowest()]<65)begin(actions[lowest()]);
    return;
   }
   if(active.walk){if(--active.timeout<=0)stop();return;}
   const a=active.action;
   if(a.pose&&posture!==a.pose){stop();return;}
   if(!a.pose&&active.left===12){mongle.row=3;mongle.until=Date.now()+2400;}
-  needs=needs.map((n,i)=>Math.max(0,Math.min(100,n+a.change[i]/24)));
+  needs=needs.map((n,i)=>i===2&&!withPet?n:Math.max(0,Math.min(100,n+a.change[i]/24)));
   if(--active.left===0){
-   if(a.pose)standUp();
+   if(a.pose){
+    standUp();
+    const {x,y}=active.floor;
+    if(!blocked(x,y))Object.assign(player,{x,y});
+   }
    active=null;idle=0;notice=a.name+' 완료 · '+names[actions.indexOf(a)]+' 상승';
    try{localStorage.setItem(key,JSON.stringify(needs));}catch{}
   }
