@@ -46,15 +46,28 @@
  const ideas=[
   ['눈이 스르르 감겨…','소파에서 좀 쉴까?'],
   ['그 책, 다음 장이 궁금해.','책갈피를 어디에 뒀더라?'],
-  ['몽글이랑 놀까?','몽글아, 이리 와!'],
-  ['오늘은 여유가 있네.','잠깐 멍 때려도 좋겠다.']
+  ['몽글이랑 놀까?','몽글아, 이리 와!']
  ];
- let idea=-1,until=0,turn=0;
+ const everydayThoughts=[
+  'TV 볼까?',
+  '따뜻한 차 한 잔 마실까?',
+  '창밖 바다 좀 볼까?',
+  '저녁엔 뭐 먹지?',
+  '잠깐 멍 때려도 좋겠다.',
+  '좋아하는 노래 한 곡 들을까?',
+  '아까 읽던 책이 어디 있더라?'
+ ];
+ let idea=-1,until=0,turn=0,everydayTurn=0;
  function think(){
   if(active||queue.length||panel.hidden)return;
   const i=lowest();
-  idea=needs[i]<65?i:3;
-  bubble.textContent=ideas[idea][turn++%2];
+  if(free&&needs[i]<65){
+   idea=i;
+   bubble.textContent=ideas[i][turn++%ideas[i].length];
+  }else{
+   idea=ideas.length;
+   bubble.textContent=everydayThoughts[everydayTurn++%everydayThoughts.length];
+  }
   until=performance.now()+3500;
   positionThought();
  }

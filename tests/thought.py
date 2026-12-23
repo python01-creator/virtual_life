@@ -23,7 +23,8 @@ with sync_playwright() as pw:
  p.locator('.living-toggle').tap()
  p.wait_for_selector('.living-thought')
  p.wait_for_timeout(500)
- assert '책' in p.locator('.living-thought').inner_text()
+ assert p.locator('.living-thought').inner_text() == 'TV 볼까?'
  p.locator('.living-head button').first.tap()
+ assert '책' in p.locator('.living-thought').inner_text()
  p.wait_for_function("posture==='desk'",timeout=16000)
  assert not errors,errors

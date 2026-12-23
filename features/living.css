@@ -24,7 +24,7 @@
 #living.solo :is(.living-actions,.living-needs){grid-template-columns:repeat(2,minmax(0,1fr))}
 #living.solo :is(.living-actions,.living-needs)>:last-child{display:none}
 .living-thought{
- position:absolute;z-index:17;pointer-events:none;white-space:nowrap;
+ position:absolute;z-index:17;pointer-events:none;max-width:calc(100% - 12px);overflow-wrap:anywhere;word-break:keep-all;
  padding:9px 15px;border-radius:21px;background:#fffdf4;color:#294c3e;
  line-height:1.4;font-size:15px;font-weight:600;
  box-shadow:0 3px 12px #38291626,0 0 0 1px #6354311a
