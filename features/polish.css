@@ -58,6 +58,8 @@ html:not(.cover-screen-mode) #panel:is(:has(.day-heading),:has(#modal-time)){
   min-height:46px;background:#e9eee1;color:#285647;border:0;border-radius:15px;
   font-size:16px;font-weight:700;padding:0
  }
+ .day-dock .day-dock-today:has(small:not([hidden])){display:grid;grid-template-columns:auto auto;gap:0 5px;align-content:center}
+ .day-dock-today small{grid-column:1/-1;font-size:11px;font-weight:600;white-space:nowrap}
  .day-dock button:nth-child(2){background:#285647;color:white}
  .day-dock button:last-child{background:#f6e7d3;color:#764825}
  .day-dock svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}

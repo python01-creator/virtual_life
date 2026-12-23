@@ -67,6 +67,19 @@
   button.onclick=action;
   dock.append(button);
  }
+ const todayShortcut=dock.firstElementChild;
+ todayShortcut.classList.add('day-dock-today');
+ const counts=document.createElement('small');
+ todayShortcut.append(counts);
+ function updateTaskCounts(){
+  const pending=tasks=>tasks.filter(task=>!task.done&&task.text.trim()).length;
+  const today=pending(state.tasks.slice(0,3)),weekly=pending(state.weeklyTasks);
+  counts.textContent=today||weekly?today+'개 · 주간 '+weekly+'개':'';
+  counts.hidden=!counts.textContent;
+  todayShortcut.setAttribute('aria-label','오늘의 하루 · 오늘 남은 할 일 '+today+'개 · 주간 '+weekly+'개');
+ }
+ window.addEventListener('hq-task-list-changed',updateTaskCounts);
+ updateTaskCounts();
  reminder.before(dock);
  const caption=document.createElement('span');
  caption.className='session-task';

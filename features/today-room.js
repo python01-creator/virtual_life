@@ -22,12 +22,13 @@
    });
   }
  }
- if(completed)window.lifeGrowthReward?.('task',localDay()+':'+i,'할 일 완료');};input.oninput=()=>{t.text=input.value;save();updateWeeklyTransfer();};row.append(check,input);el.append(row);});}const n=state.tasks.filter(t=>t.done).length;const p=document.querySelector('#progress'),c=document.querySelector('#task-count');if(p)p.style.width=n/3*100+'%';if(c)c.textContent=n+' / 3 완료';document.querySelectorAll('[data-simple-count]').forEach(el=>el.textContent=n+' / 3 완료');renderWeeklyTasks();}
+ if(completed)window.lifeGrowthReward?.('task',localDay()+':'+i,'할 일 완료');};input.oninput=()=>{t.text=input.value;save();updateWeeklyTransfer();window.dispatchEvent(new Event('hq-task-list-changed'));};row.append(check,input);el.append(row);});}const n=state.tasks.filter(t=>t.done).length;const p=document.querySelector('#progress'),c=document.querySelector('#task-count');if(p)p.style.width=n/3*100+'%';if(c)c.textContent=n+' / 3 완료';document.querySelectorAll('[data-simple-count]').forEach(el=>el.textContent=n+' / 3 완료');renderWeeklyTasks();}
  function updateWeeklyTransfer(){
   const transfer=document.querySelector('[data-weekly-transfer]');
   if(transfer)transfer.disabled=!state.tasks.some(task=>!task.done&&task.text.trim());
  }
  function renderWeeklyTasks(focusTask){
+  window.dispatchEvent(new Event('hq-task-list-changed'));
   const pending=document.querySelector('[data-weekly-pending]');
   if(!pending)return;
   const completed=document.querySelector('[data-weekly-completed]');
@@ -110,7 +111,7 @@
    :dailySyncIssue==='refresh'?'최신 할 일을 가져오지 못했어요.':'';
  }
  window.addEventListener('life-daily-sync',renderDailyIssue);
- function simpleToday(){document.querySelectorAll('dialog[open]').forEach(d=>d.close());const content=document.querySelector('#panel-content');content.innerHTML='<div class="day-heading"><div><div class="eyebrow">TODAY</div><h2>오늘 한눈에</h2></div><button type="button" class="ghost" data-today-commute aria-haspopup="dialog" aria-label="다음 열차 보기" title="다음 열차 보기" style="min-width:44px;min-height:44px"><span aria-hidden="true">🚇</span></button></div><button class="ghost" data-hq-month>이번 달 근무와 일정 ›</button><div class="today-dashboard"><section class="day-list"><h3>오늘 할 일</h3><div data-simple-tasks></div><p class="task-count" data-simple-count></p><div data-daily-issue hidden><p role="status"></p><button type="button" class="ghost">다시 시도</button></div><button type="button" class="ghost" data-weekly-transfer>미완료 항목을 이번 주로 옮기기</button></section><section><h3>▦ 오늘 일정</h3><div data-today-calendar></div></section><section class="weekly-tasks"><h3>✓ 이번 주 할 일</h3><p class="today-empty" data-weekly-empty>아직 남은 할 일이 없어요.</p><div data-weekly-pending></div><form><input name="task" aria-label="이번 주 새 할 일" placeholder="이번 주에 할 일" maxlength="160" required><button class="ghost" type="submit">추가</button></form><details hidden><summary></summary><div data-weekly-completed></div></details></section><section><h3>▥ 공부 목표</h3><div data-today-study></div></section></div>';
+ function simpleToday(){document.querySelectorAll('dialog[open]').forEach(d=>d.close());const content=document.querySelector('#panel-content');content.innerHTML='<div class="day-heading"><div><div class="eyebrow">TODAY</div><h2>오늘 한눈에</h2></div><button type="button" class="ghost" data-today-commute aria-haspopup="dialog" aria-label="다음 열차 보기" title="다음 열차 보기" style="min-width:44px;min-height:44px"><span aria-hidden="true">🚇</span></button></div><button class="ghost" data-hq-month>이번 달 근무와 일정 ›</button><div class="today-dashboard"><section class="day-list"><h3>오늘 할 일</h3><div data-simple-tasks></div><p class="task-count" data-simple-count></p><div data-daily-issue hidden><p role="status"></p><button type="button" class="ghost">다시 시도</button></div><button type="button" class="ghost" data-weekly-transfer>미완료 항목을 이번 주로 옮기기</button></section><section class="weekly-tasks"><h3>✓ 이번 주 할 일</h3><p class="today-empty" data-weekly-empty>아직 남은 할 일이 없어요.</p><div data-weekly-pending></div><form><input name="task" aria-label="이번 주 새 할 일" placeholder="이번 주에 할 일" maxlength="160" required><button class="ghost" type="submit">추가</button></form><details hidden><summary></summary><div data-weekly-completed></div></details></section><section><h3>▦ 오늘 일정</h3><div data-today-calendar></div></section><section><h3>▥ 공부 목표</h3><div data-today-study></div></section></div>';
   const commute=content.querySelector('[data-today-commute]');
   commute.onclick=()=>{
    const shortcut=document.getElementById('commute-button');
