@@ -3,13 +3,14 @@
 .room-viewport.can-pan:active{cursor:grabbing}
 .room-viewport::after{
  content:"";position:absolute;inset:0;pointer-events:none;z-index:12;
- background:linear-gradient(112deg,transparent 26%,#fff4be22 26% 34%,transparent 34% 35%,#fff4be1a 35% 43%,transparent 43%);
+ background:radial-gradient(ellipse at 48% 7%,#fff2c469,transparent 72%),
+  linear-gradient(112deg,transparent 26%,#fff4be22 26% 34%,transparent 34% 35%,#fff4be1a 35% 43%,transparent 43%);
 }
-.room-viewport[data-light=morning]::after{background:linear-gradient(114deg,#fff1ac30,transparent 65%),linear-gradient(119deg,transparent 30%,#fff6b738 30% 43%,transparent 43%)}
-.room-viewport[data-light=sunset]::after{background:radial-gradient(ellipse at 43% 0,#ffdf8360,transparent 61%),linear-gradient(145deg,#ff9a4830,#80385228)}
-.room-viewport[data-light=night]::after{background:radial-gradient(ellipse at 50% 32%,#ffda8c2e,transparent 48%),linear-gradient(#30335c38,#24284648)}
+.room-viewport[data-light=morning]::after{background:radial-gradient(ellipse at 39% 5%,#fff2bc72,transparent 74%),linear-gradient(119deg,transparent 30%,#fff6b738 30% 43%,transparent 43%)}
+.room-viewport[data-light=sunset]::after{background:radial-gradient(ellipse at 43% 4%,#ffe1a576,transparent 72%),linear-gradient(150deg,#ffb76b28,transparent 78%)}
+.room-viewport[data-light=night]::after{background:radial-gradient(ellipse at 50% 8%,#ffe1a586,transparent 73%),linear-gradient(175deg,#ffd59631,#ffeac81c)}
 .room-viewport.lamp-off::after{background:none}
-.room-wrap.focus-on .room-viewport:not(.lamp-off)::after{background:radial-gradient(ellipse at 50% 25%,#ffe8a845,transparent 35%,#25334552 95%)}
+.room-wrap.focus-on .room-viewport:not(.lamp-off)::after{background:radial-gradient(ellipse at 50% 25%,#ffe8a870,transparent 59%),linear-gradient(175deg,#ffdf8a22,#25334532)}
 .room-wrap .room-reminder{position:relative}
 .room-wrap .room-reminder .mood-open{position:absolute;top:3px;right:5px;font-size:13px;padding:4px 7px;color:#34513a;min-height:32px}
 .room-wrap .room-reminder:has(.mood-open) p{padding-right:70px}

@@ -320,11 +320,11 @@ function drawCoastalView(x,y,w,h,depth=null){
  const daylight=hour>=5&&hour<20;
  ctx.fillStyle=daylight?'#fff6ce':'#e8eef6';ctx.beginPath();ctx.arc(202,daylight?85:39,daylight?10:7,0,Math.PI*2);ctx.fill();
  ctx.fillStyle=daylight?'#fffaf0aa':'#bbcde322';
- for(const [cx,cy,width] of [[45,25,65],[140,45,52],[249,17,41]]){ctx.beginPath();ctx.ellipse(cx+depth*3,cy,width,5,-.18,0,Math.PI*2);ctx.fill();}
+ for(const [cx,cy,width] of [[45,25,65],[140,45,52],[249,17,41]]){ctx.beginPath();ctx.ellipse(cx+depth*5,cy,width,5,-.18,0,Math.PI*2);ctx.fill();}
  ctx.fillStyle=mix(a.sea,b.sea);ctx.fillRect(0,103,300,77);
  ctx.fillStyle=mix(a.sand,b.sand);ctx.beginPath();ctx.moveTo(0,140);ctx.quadraticCurveTo(140,169,300,150);ctx.lineTo(300,180);ctx.lineTo(0,180);ctx.fill();
  ctx.strokeStyle=daylight?'#e3ffffa0':'#b7d9e24a';ctx.lineWidth=.9;
- for(let line=0;line<7;line++){ctx.beginPath();for(let px=0;px<=300;px+=6){const py=108+line*7+Math.sin((px+depth*6)/28+line)*2;ctx.lineTo(px,py);}ctx.stroke();}
+ for(let line=0;line<7;line++){ctx.beginPath();for(let px=0;px<=300;px+=6){const py=108+line*7+Math.sin((px+depth*10)/28+line)*2;ctx.lineTo(px,py);}ctx.stroke();}
  ctx.strokeStyle=daylight?'#ffffffc0':'#d1e2e455';ctx.beginPath();ctx.moveTo(0,140);ctx.quadraticCurveTo(140,169,300,150);ctx.stroke();
  ctx.fillStyle=daylight?'#fff4c65c':'#d6e7ff30';for(let i=0;i<12;i++)ctx.fillRect(197-i*1.1,105+i*3,10+i*2,1);
  if(daylight){ctx.strokeStyle='#425b65';ctx.lineWidth=1.3;for(const [bx,by,size] of [[76,70,5],[115,60,6],[153,52,4]]){ctx.beginPath();ctx.moveTo(bx-size,by-2);ctx.quadraticCurveTo(bx-2,by-3,bx,by+1);ctx.quadraticCurveTo(bx+2,by-3,bx+size,by-2);ctx.stroke();}}
@@ -332,7 +332,7 @@ function drawCoastalView(x,y,w,h,depth=null){
  if(depth!==null){
   ctx.fillStyle=daylight?'#657f61':'#394e46';
   for(const [x,y] of [[18,171],[37,178],[252,174],[278,167]]){
-   const px=Math.round(x+depth*12);
+   const px=Math.round(x+depth*18);
    ctx.fillRect(px,y-9,3,9);
    ctx.fillRect(px-4,y-6,4,3);
    ctx.fillRect(px+3,y-12,3,6);
