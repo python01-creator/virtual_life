@@ -300,7 +300,7 @@ function drawModernSofa() {
   upholstery(792, 465, 16, 29, 8, '#f7efe1', '#d5c7b4');
 }
 
-function drawCoastalView(x,y,w,h){
+function drawCoastalView(x,y,w,h,depth=null){
  const now=new Date(),hour=now.getHours()+now.getMinutes()/60;
  const palettes=[
   {at:0,sky:'#132239',glow:'#3e536e',sea:'#183d52',sand:'#6c6b70'},
@@ -320,20 +320,33 @@ function drawCoastalView(x,y,w,h){
  const daylight=hour>=5&&hour<20;
  ctx.fillStyle=daylight?'#fff6ce':'#e8eef6';ctx.beginPath();ctx.arc(202,daylight?85:39,daylight?10:7,0,Math.PI*2);ctx.fill();
  ctx.fillStyle=daylight?'#fffaf0aa':'#bbcde322';
- for(const [cx,cy,width] of [[45,25,65],[140,45,52],[249,17,41]]){ctx.beginPath();ctx.ellipse(cx,cy,width,5,-.18,0,Math.PI*2);ctx.fill();}
+ for(const [cx,cy,width] of [[45,25,65],[140,45,52],[249,17,41]]){ctx.beginPath();ctx.ellipse(cx+depth*3,cy,width,5,-.18,0,Math.PI*2);ctx.fill();}
  ctx.fillStyle=mix(a.sea,b.sea);ctx.fillRect(0,103,300,77);
  ctx.fillStyle=mix(a.sand,b.sand);ctx.beginPath();ctx.moveTo(0,140);ctx.quadraticCurveTo(140,169,300,150);ctx.lineTo(300,180);ctx.lineTo(0,180);ctx.fill();
  ctx.strokeStyle=daylight?'#e3ffffa0':'#b7d9e24a';ctx.lineWidth=.9;
- for(let line=0;line<7;line++){ctx.beginPath();for(let px=0;px<=300;px+=6){const py=108+line*7+Math.sin(px/28+line)*2;ctx.lineTo(px,py);}ctx.stroke();}
+ for(let line=0;line<7;line++){ctx.beginPath();for(let px=0;px<=300;px+=6){const py=108+line*7+Math.sin((px+depth*6)/28+line)*2;ctx.lineTo(px,py);}ctx.stroke();}
  ctx.strokeStyle=daylight?'#ffffffc0':'#d1e2e455';ctx.beginPath();ctx.moveTo(0,140);ctx.quadraticCurveTo(140,169,300,150);ctx.stroke();
  ctx.fillStyle=daylight?'#fff4c65c':'#d6e7ff30';for(let i=0;i<12;i++)ctx.fillRect(197-i*1.1,105+i*3,10+i*2,1);
  if(daylight){ctx.strokeStyle='#425b65';ctx.lineWidth=1.3;for(const [bx,by,size] of [[76,70,5],[115,60,6],[153,52,4]]){ctx.beginPath();ctx.moveTo(bx-size,by-2);ctx.quadraticCurveTo(bx-2,by-3,bx,by+1);ctx.quadraticCurveTo(bx+2,by-3,bx+size,by-2);ctx.stroke();}}
  else{ctx.fillStyle='#fff7df';for(const [sx,sy] of [[28,23],[84,39],[143,18],[267,51]])ctx.fillRect(sx,sy,1,1);}
+ if(depth!==null){
+  ctx.fillStyle=daylight?'#657f61':'#394e46';
+  for(const [x,y] of [[18,171],[37,178],[252,174],[278,167]]){
+   const px=Math.round(x+depth*12);
+   ctx.fillRect(px,y-9,3,9);
+   ctx.fillRect(px-4,y-6,4,3);
+   ctx.fillRect(px+3,y-12,3,6);
+  }
+ }
  ctx.restore();
 }
 function drawWindowView(){
  rect(424,88,130,77,'#81937e');
- drawCoastalView(430,94,118,65);
+ const depth=studyMotion.matches?0:Math.max(-1,Math.min(1,(player.x-480)/360));
+ drawCoastalView(430,94,118,65,depth);
+ rect(430,94,118,3,'#30473735');
+ rect(430,97,3,62,'#30473735');
+ rect(430,157,118,2,'#f6e6c88c');
  rect(487,94,4,65,'#f3e7c9');
  rect(414,85,11,84,'#e9ddbd');rect(554,85,11,84,'#e9ddbd');rect(420,165,138,6,'#a88b64');
 }
@@ -384,7 +397,7 @@ function drawFunctionalFloors() {
   // Separate patches preserve a walking gap when kitchen pieces are moved apart.
   for (const [id,bx,w] of [['kitchen-fridge',427,80],['kitchen-counter',510,132]]) {
     if(!visible(id))continue;
-    const p=offset(id),x=bx+p.x-7,y=500.5+p.y+43,h=79;
+    const p=window.lifeFurnitureRegistry?.offset(id)||offset(id),x=bx+p.x-7,y=500.5+p.y+43,h=79;
     rect(x,y,w+14,h,'#b8b8a4');
     rect(x+2,y+2,w+10,h-4,'#e5e2cf');
     for(let tx=x+2;tx<x+w+12;tx+=24)
