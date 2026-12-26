@@ -24,43 +24,82 @@
   const dated=record=>/^\d{4}-\d{2}-\d{2}$/.test(date(record))?date(record):'9999';
   return dated(a).localeCompare(dated(b))||String(a.id).localeCompare(String(b.id));
  });
+ const photoSource=record=>typeof record.photo==='string'&&/^(?:https:\/\/|data:image\/(?:jpeg|png|webp);base64,)/.test(record.photo)?record.photo:'';
+ const themes={
+  childhood:['#f5d7ad','#96aa74','#e6b27c'],journey:['#dfc4ac','#a48c78','#e8c590'],
+  diary:['#d6c8dc','#9285a5','#f0d5c0'],travel:['#94c9d6','#69afaa','#f2cf96'],
+  choco:['#f1d4d5','#a8ad86','#f1c8a0'],growth:['#c7ddaf','#7c9d6f','#e2ca8e'],
+  achievement:['#e9c9a0','#9b8969','#eacaa0']
+ };
  function scenery(records){
   const art=node('canvas',null,'life-map-art');
-  art.width=records.length*96;art.height=88;
+  const width=104,height=86;
+  art.width=records.length*width;art.height=height;
   art.setAttribute('aria-hidden','true');
   const ctx=art.getContext('2d');
+  ctx.imageSmoothingEnabled=false;
   const block=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
-  block('#dbe7dd',0,0,art.width,88);
-  records.forEach((record,index)=>{
-   const x=index*96,tone=tones[record.kind];
-   block('#fff0c6',x+64,10,12,12);
-   block('#f5f4e4',x+9,14,21,4);block('#f5f4e4',x+15,10,11,4);
-   for(let step=0;step<7;step++)block('#a4bc9d',x+step*5,49-step*3,40-step*5,17+step*3);
-   block('#b8c79b',x,47,96,41);
-   block('#e8d5ae',x,65,96,15);
-   block('#d9bb90',x,79,96,3);
-   for(const tree of [18,79]){
-    block('#8f765d',x+tree,49,4,13);
-    block('#638b72',x+tree-5,40,14,12);
-    block('#83a57c',x+tree-2,36,8,6);
-   }
-   block('#6f6453',x+34,47,28,19);
-   block('#fff2d7',x+36,47,24,17);
-   block(tone,x+31,44,34,5);block(tone,x+37,40,22,4);block(tone,x+43,36,10,4);
-   block('#9d795e',x+47,54,7,10);block('#a8ccd0',x+39,52,6,5);
-   block('#f9f0cf',x+46,70,5,5);
+  const avatar=new Image(),pet=new Image();
+  const paintedPhotos=new Set();
+  function figure(x,y,color){
+   block('#554236',x-3,y,15,7);block('#bf946c',x,y+5,10,8);
+   block('#59463a',x+1,y+7,2,2);block('#59463a',x+7,y+7,2,2);
+   block(color,x-2,y+13,14,12);block('#f5d2ab',x-4,y+15,3,8);
+   block('#5e524b',x-1,y+25,5,3);block('#5e524b',x+6,y+25,5,3);
+  }
+  function drawScene(record,index){
+   if(paintedPhotos.has(index))return;
+   const x=index*width,[sky,land,floor]=themes[record.kind],tone=tones[record.kind];
+   block(sky,x,0,width,height);
+   block('#fff1c6',x+76,10,12,12);
+   block('#fff4e4',x+10,15,24,4);block('#fff4e4',x+15,11,12,4);
+   block(land,x,49,width,37);
+   block(floor,x,65,width,21);
    if(record.kind==='travel'){
-    block('#89b9b5',x+59,83,37,5);
-    block('#c6dbcc',x+70,84,13,1);
-   }else if(record.kind==='choco'){
-    for(const step of [0,7]){
-     block(tone,x+56+step,74-step/2,4,3);
-     block(tone,x+57+step,72-step/2,2,2);
+    for(let y=53;y<65;y+=5)block('#c8eeee',x+5+y%7,y,93,1);
+   }else if(record.kind==='diary'||record.kind==='achievement'){
+    for(const [left,top] of [[4,32],[22,38],[77,29],[88,39]]){
+     block(tone,x+left,top,12,53-top);block('#fff1ce',x+left+4,top+5,3,5);
     }
-   }else if(record.kind==='achievement'){
-    block('#f5d278',x+58,33,2,10);
-    block('#f5d278',x+54,37,10,2);
+   }else{
+    for(const left of [12,83]){
+     block('#876c54',x+left,45,4,21);block('#6f8769',x+left-6,38,16,13);
+     block('#9bb282',x+left-3,34,10,7);
+    }
    }
+   block('#6f58453b',x+31,74,45,4);
+   if(avatar.naturalWidth){
+    const w=Math.min(38,Math.round(39*avatar.naturalWidth/avatar.naturalHeight));
+    ctx.drawImage(avatar,x+50-w/2,35,w,39);
+   }else figure(x+45,43,tone);
+   if(record.kind==='choco'&&pet.naturalWidth)
+    ctx.drawImage(pet,0,0,192,208,x+64,53,21,23);
+   block('#fff8dd',x+32,29,2,7);block('#fff8dd',x+30,31,6,2);
+  }
+  const redraw=()=>records.forEach(drawScene);
+  avatar.onload=pet.onload=redraw;
+  avatar.src=window.lifePlayerProfile?.avatar==='male'?'./assets/avatar-boy-balanced-stand.webp':'./assets/avatar-cute-stand.webp';
+  pet.src='./assets/mongle-hd.webp';
+  redraw();
+  records.forEach((record,index)=>{
+   const source=photoSource(record);
+   if(!source)return;
+   const photo=new Image();
+   photo.referrerPolicy='no-referrer';
+   photo.onload=()=>{
+    if(!photo.naturalWidth||!photo.naturalHeight)return;
+    const x=index*width;
+    const preview=document.createElement('canvas');
+    preview.width=52;preview.height=43;
+    const fit=Math.max(preview.width/photo.naturalWidth,preview.height/photo.naturalHeight);
+    const w=photo.naturalWidth*fit,h=photo.naturalHeight*fit;
+    preview.getContext('2d').drawImage(photo,(52-w)/2,(43-h)/2,w,h);
+    block('#38363b',x,0,width,height);
+    ctx.drawImage(preview,x,0,width,height);
+    block('#e4a76816',x,0,width,height);
+    paintedPhotos.add(index);
+   };
+   photo.src=source;
   });
   return art;
  }
@@ -92,7 +131,7 @@
    root.replaceChildren(node('h2','내 인생 지도'));
    const selected=records.filter(record=>ids.includes(record.id));
    if(!selected.length){
-    root.append(node('p','나를 만든 순간을 골라 하나의 풍경으로 이어보세요.'));
+    root.append(node('p','사진이나 기억을 골라 나만의 픽셀 장면으로 이어보세요.'));
    }else{
     const tools=node('div',null,'life-map-actions');
     const toggle=button(overview?'자세히 보기':'전체 보기',()=>{overview=!overview;renderMap();root.querySelector('.life-map-actions button').focus();});
@@ -111,15 +150,17 @@
      stop.append(scene);stops.append(stop);
     }
     track.append(stops);rail.append(track);
-    root.append(tools,rail);
+    const frame=node('div',null,'life-map-device');
+    frame.append(rail);
+    root.append(tools,frame);
     return;
    }
    root.append(button('순간 고르기',renderPicker,'primary'));
   }
   function renderDetail(record){
    root.replaceChildren(node('h2',name(record)),node('p',date(record)+' · '+kinds[record.kind]));
-   const photo=record.photo;
-   if(typeof photo==='string'&&(/^(?:https:\/\/|data:image\/(?:jpeg|png|webp);base64,)/.test(photo))){
+   const photo=photoSource(record);
+   if(photo){
     const image=node('img',null,'life-map-photo');image.src=photo;image.alt=name(record)+' 사진';
     image.referrerPolicy='no-referrer';root.append(image);
    }
