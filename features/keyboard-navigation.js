@@ -18,6 +18,57 @@
  }
  const smallFurniture='.memory-object-link,.story-award-frame,.past-story-album,.today-board-hit,.writing-notebook';
  function roomTargets(){const r=roomWorldBounds();if(!r.width||!r.height)return [];const list=[];for(const el of wrap.querySelectorAll('button,[role=switch]')){if(!visible(el)||el.matches('.avatar-interaction,.mobile-select-button,.all-layout-handle,.all-layout-remove,.interior-remove,.switch-place-done,.layout-finish-visible,.furniture-catalog *'))continue;const b=el.getBoundingClientRect(),x=(b.left-r.left)*960/r.width,y=(b.top-r.top)*650/r.height,w=b.width*960/r.width,h=b.height*650/r.height;if(x+w<0||y+h<0||x>960||y>650+portraitFloorDepth)continue;list.push({el,x,y,w,h,distance:Math.hypot(Math.max(x-player.x,0,player.x-x-w),Math.max(y-player.y,0,player.y-y-h))});}return list;}
+ const hintLabels=[
+  ['.today-board-hit','하루 보드'],['.todo-furniture-hit','오늘 할 일'],
+  ['.study-notebook-hit','공부 노트'],['.story-object-link','일기장'],
+  ['.notion-monitor-hit','Notion'],['.memory-object-link','추억 액자'],
+  ['.window-swap-hit','창밖 풍경'],['.ocean-entry','현관문'],
+  ['.kitchen-furniture',null],['.story-room-item',null],['.interior-item',null]
+ ];
+ const hintSelector=hintLabels.map(([selector])=>selector).join(',');
+ const hint=document.createElement('span');
+ hint.className='room-furniture-hint';
+ hint.hidden=true;
+ hint.setAttribute('aria-hidden','true');
+ function showFurnitureHint(){
+  const viewport=wrap.closest('.room-viewport');
+  if(!viewport||document.hidden||lifePage!=='room'||roomEditing||
+    viewport.closest('.focus-on')||document.querySelector('dialog[open],.avatar-radial:not([hidden])')){
+   hint.hidden=true;
+   return;
+  }
+  const roomBox=viewport.getBoundingClientRect();
+  const world=roomWorldBounds();
+  if(!world.width||!world.height){hint.hidden=true;return;}
+  let target=null,anchor=null,best=76;
+  for(const element of wrap.querySelectorAll(hintSelector)){
+   if(!visible(element))continue;
+   const box=element.getBoundingClientRect();
+   const center=(box.left+box.right)/2;
+   if(center<roomBox.left||center>roomBox.right||box.top>=roomBox.bottom||box.bottom<=roomBox.top)continue;
+   const focused=element===document.activeElement&&element.matches(':focus-visible');
+   const x=(box.left-world.left)*960/world.width,y=(box.top-world.top)*650/world.height;
+   const right=(box.right-world.left)*960/world.width,bottom=(box.bottom-world.top)*650/world.height;
+   const distance=Math.hypot(Math.max(x-player.x,0,player.x-right),Math.max(y-player.y,0,player.y-bottom));
+   if(focused||distance<best){
+    target=element;anchor=box;best=distance;
+    if(focused)break;
+   }
+  }
+  if(!target){hint.hidden=true;return;}
+  const label=hintLabels.find(([selector])=>target.matches(selector))[1]||
+   (target.getAttribute('aria-label')||target.title||'').split(' · ')[0];
+  if(!label){hint.hidden=true;return;}
+  if(hint.parentElement!==viewport)viewport.append(hint);
+  if(hint.textContent!==label)hint.textContent=label;
+  hint.hidden=false;
+  const x=(anchor.left+anchor.right)/2-roomBox.left;
+  hint.style.left=Math.max(5,Math.min(x-hint.offsetWidth/2,viewport.clientWidth-hint.offsetWidth-5))+'px';
+  hint.style.top=Math.max(5,anchor.top-roomBox.top-hint.offsetHeight-5)+'px';
+ }
+ setInterval(showFurnitureHint,180);
+ document.addEventListener('focusin',showFurnitureHint);
+ document.addEventListener('visibilitychange',showFurnitureHint);
  // Project wall/desktop objects onto reachable floor in front of their actual position.
  function reachableFloor(){const step=12,points=[],grid=new Map();for(let y=195;y<=roomWalkBottom();y+=step)for(let x=82;x<=870;x+=step){if(blocked(x,y))continue;const p={x,y,key:x+','+y};points.push(p);grid.set(p.key,p);}let start=null,distance=Infinity;for(const p of points){const d=Math.hypot(p.x-player.x,p.y-player.y);if(d<distance){distance=d;start=p;}}if(!start)return [];const queue=[start],seen=new Set([start.key]);for(let i=0;i<queue.length;i++){const p=queue[i];for(const [dx,dy]of [[step,0],[-step,0],[0,step],[0,-step]]){const next=grid.get((p.x+dx)+','+(p.y+dy));if(next&&!seen.has(next.key)){seen.add(next.key);queue.push(next);}}}return queue;}
  let highlighted=null;
