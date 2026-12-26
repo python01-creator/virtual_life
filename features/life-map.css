@@ -1,0 +1,21 @@
+.life-map{min-width:0;color:#34483b}
+.life-map h2{overflow-wrap:anywhere}
+.life-map-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.life-map-actions button,.life-map>button{min-height:44px}
+.life-map-rail{overflow-x:auto;overscroll-behavior-inline:contain;border:1px solid #c9cdb8;border-radius:12px;background:#f3efde;scroll-snap-type:x proximity}
+.life-map-track{position:relative;width:max(100%,calc(var(--scene-count)*132px))}
+.life-map-rail.is-overview .life-map-track{width:100%}
+.life-map-art{display:block;width:100%;height:auto;aspect-ratio:auto;image-rendering:pixelated;border-radius:0;cursor:default}
+.life-map-stops{display:grid;grid-template-columns:repeat(var(--scene-count),minmax(0,1fr));padding:0;margin:0;list-style:none}
+.life-map-stops li{min-width:0;scroll-snap-align:start}
+.life-map-stop{display:grid;gap:3px;width:100%;height:100%;min-height:48px;padding:7px;border:0;border-top:2px solid #b0b894;border-right:1px solid #dcd9c6;background:#fffbef;color:inherit;text-align:center;overflow-wrap:anywhere}
+.life-map-stop:hover,.life-map-stop:focus-visible{background:#e8eddc}
+.life-map-stop small,.life-map-choice small{display:block;font-size:11px;color:#516456}
+.is-overview .life-map-stop{padding:5px 0}
+.is-overview .life-map-stop small,.is-overview .life-map-stop strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px}
+.life-map-photo{display:block;max-width:100%;max-height:48vh;margin:12px auto;border-radius:9px;object-fit:contain}
+.life-map .life-map-search{width:100%;min-height:44px;padding:8px;font-size:16px}
+.life-map-picker{max-height:min(44dvh,420px);overflow:auto;overscroll-behavior:contain}
+.life-map-choice{display:flex;align-items:center;gap:10px;padding:8px 3px;min-height:44px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.life-map-choice input{width:18px;height:18px;flex:none;accent-color:#537b59}
+.life-map [role=status]:empty{display:none}
