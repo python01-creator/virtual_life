@@ -22,6 +22,7 @@
  panel.innerHTML=`<div class="living-head"><b></b><button type="button" aria-pressed="false">자율 행동</button><button type="button" aria-label="생활 모드 닫기">×</button></div>
  <div class="living-needs">${names.map(n=>`<div>${n} <strong></strong><progress aria-label="${n}" max="100"></progress></div>`).join('')}</div>
  <div class="living-actions">${actions.map(a=>`<button type="button">${a.icon} ${a.name}</button>`).join('')}</div>
+ <p class="living-pet-mood" hidden></p>
  <div class="living-next"><span></span><button type="button">취소</button></div>`;
  const [auto,exit]=panel.querySelectorAll('.living-head button');
  const cancel=panel.querySelector('.living-next button'),message=panel.querySelector('.living-next span');
@@ -43,6 +44,36 @@
  bubble.hidden=true;
  bubble.setAttribute('role','status');
  view.append(bubble);
+ const petBubble=document.createElement('div');
+ petBubble.className='living-thought mongle-thought';
+ petBubble.hidden=true;
+ petBubble.setAttribute('aria-hidden','true');
+ view.append(petBubble);
+ const moodLine=panel.querySelector('.living-pet-mood');
+ const moods={
+  food:['배부르고 기분 좋아','냠냠, 잘 먹었어!'],
+  water:['목이 시원해','시원하다!'],
+  rest:['포근하게 쉬는 중','여기 포근해…'],
+  play:['기분이 좋아','꼬리가 멈추질 않아!']
+ };
+ const moodKey=key+':mongle';
+ let lastCare='',reactionUntil=0;
+ try{lastCare=localStorage.getItem(moodKey)||'';}catch{}
+ function updatePetMood(){
+  moodLine.hidden=!petPresent()&&!roomPrefs.mongleStaysInBedroom;
+  const mood=roomPrefs.mongleStaysInBedroom?'침실에서 쉬는 중':
+   lastCare!=='rest'&&Object.hasOwn(moods,lastCare)?moods[lastCare][0]:'곁에서 느긋하게 지내는 중';
+  moodLine.textContent='몽글이 · '+mood;
+ }
+ window.addEventListener('hq-mongle-care',event=>{
+  if(!Object.hasOwn(moods,event.detail))return;
+  lastCare=event.detail;
+  try{localStorage.setItem(moodKey,lastCare);}catch{}
+  petBubble.textContent=moods[lastCare][1];
+  reactionUntil=performance.now()+2900;
+  updatePetMood();
+  positionPetReaction();
+ });
  const ideas=[
   ['눈이 스르르 감겨…','소파에서 좀 쉴까?'],
   ['그 책, 다음 장이 궁금해.','책갈피를 어디에 뒀더라?'],
@@ -74,16 +105,29 @@
  function positionThought(){
   if(idea<0||performance.now()>=until||panel.hidden||active||queue.length||
      document.hidden||document.querySelector('dialog[open]')||posture!=='stand'||(idea===2&&!petHere())){bubble.hidden=true;return;}
-  const layer=document.querySelector('#room-actors').getBoundingClientRect();
+  placeBubble(bubble,player.x,player.y-62,56);
+ }
+ function positionPetReaction(){
+  if(petBubble.hidden&&performance.now()>=reactionUntil)return;
+  if(performance.now()>=reactionUntil||lifePage!=='room'||roomEditing||!petHere()||
+   document.hidden||document.querySelector('dialog[open]')){
+   petBubble.hidden=true;
+   return;
+  }
+  placeBubble(petBubble,mongle.x,mongle.y-32,8);
+ }
+ function placeBubble(node,worldX,worldY,minTop){
+  const layer=document.querySelector('#room-actors')?.getBoundingClientRect();
   const box=view.getBoundingClientRect();
-  const x=layer.left-box.left+player.x*layer.width/960;
-  const y=layer.top-box.top+(player.y-62)*layer.height/(650+portraitFloorDepth);
-  if(x<10||x>box.width-10||y<0||y>box.height-20){bubble.hidden=true;return;}
-  bubble.hidden=false;
-  const left=Math.max(6,Math.min(x-bubble.offsetWidth/2,box.width-bubble.offsetWidth-6));
-  bubble.style.left=left+'px';
-  bubble.style.top=Math.max(56,y-bubble.offsetHeight-12)+'px';
-  bubble.style.setProperty('--point',Math.max(15,Math.min(bubble.offsetWidth-20,x-left))+'px');
+  if(!layer){node.hidden=true;return;}
+  const x=layer.left-box.left+worldX*layer.width/960;
+  const y=layer.top-box.top+worldY*layer.height/(650+portraitFloorDepth);
+  if(x<10||x>box.width-10||y<0||y>box.height-20){node.hidden=true;return;}
+  node.hidden=false;
+  const left=Math.max(6,Math.min(x-node.offsetWidth/2,box.width-node.offsetWidth-6));
+  node.style.left=left+'px';
+  node.style.top=Math.max(minTop,y-node.offsetHeight-12)+'px';
+  node.style.setProperty('--point',Math.max(15,Math.min(node.offsetWidth-20,x-left))+'px');
  }
  function checkPet(){
   const visible=petHere();
@@ -99,6 +143,7 @@
  }
  function paint(){
   checkPet();
+  updatePetMood();
   if(active||queue.length||panel.hidden){idea=-1;bubble.hidden=true;}
   room.classList.toggle('living-with-pet',active?.action===actions[2]);
   room.dataset.activity=active&&!active.walk?['sleep','read','play'][actions.indexOf(active.action)]:'';
@@ -173,6 +218,7 @@
  },true);
  setInterval(()=>{
   launch.hidden=!available();
+  positionPetReaction();
   if(panel.hidden)return;
   if(!available()){close();return;}
   positionThought();

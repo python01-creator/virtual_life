@@ -37,3 +37,7 @@
  .living-thought{animation:living-idea .28s ease-out}
  @keyframes living-idea{from{opacity:0;transform:translateY(5px) scale(.96)}}
 }
+
+#living .living-pet-mood{margin:8px 0 0;padding:7px 10px;border-radius:10px;background:#f0ead9;color:#4c5539;font-size:13px}
+.mongle-thought{background:#fff1db;font-size:13px;padding:7px 11px}
+.mongle-thought::after{background:#fff1db;box-shadow:5px 9px 0 -2px #fff1db}

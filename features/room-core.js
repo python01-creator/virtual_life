@@ -192,7 +192,7 @@ function roomWalkBottom(){return roomPrefs.activeSpace==='dream'?565:565+roomFlo
 const dreamObjects=[{id:'rest',x:145,y:390,w:230,h:110,label:'꿈의 소파'},{id:'focus',x:560,y:350,w:190,h:145,label:'꿈의 책상'},{id:'study',x:735,y:180,w:90,h:210,label:'꿈의 책장'}];
 const mongleImage=new Image();mongleImage.src='./assets/mongle-hd.webp';
 let mongle={x:500,y:430,row:0,until:0},petClock=0;
-function patMongle(){mongle.row=3;mongle.until=Date.now()+2400;toast('반려동물이 반갑게 앞발을 흔들어요 ♡');}
+function patMongle(){mongle.row=3;mongle.until=Date.now()+2400;toast('반려동물이 반갑게 앞발을 흔들어요 ♡');window.dispatchEvent(new CustomEvent('hq-mongle-care',{detail:'play'}));}
 $('#pet-mongle').onclick=patMongle;$('#call-mongle').onclick=()=>{mongle.x=Math.max(90,Math.min(850,player.x+48));mongle.y=Math.min(550,player.y+25);mongle.row=4;mongle.until=Date.now()+1800;toast('반려동물이 쪼르르 다가왔어요!');};
 function drawMongle(t){if(!mongleImage.complete||!mongleImage.naturalWidth)return;const counts={0:6,1:8,2:8,3:4,4:5};const frame=Math.floor(t/150)%(counts[mongle.row]||6);ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(mongleImage,frame*192,mongle.row*208,192,208,mongle.x-25,mongle.y-35,50,54);ctx.restore();label('PET',mongle.x,mongle.y-40);}
 let posture='stand';
