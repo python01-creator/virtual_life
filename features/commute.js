@@ -2,7 +2,8 @@
 (async()=>{
  try{await window.lifeCloud.ready;await window.lifeAppReady;}catch{return;}
  const cloud=window.lifeCloud,key='commute-v1';
- let prefs={},loaded=false,autoAvailable=true;
+ const liveArrivals=false;
+ let prefs={},loaded=false,autoAvailable=liveArrivals;
  let mode=new Date().getHours()<12?'out':'back',timer=null,last=0,request=null;
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const header=document.querySelector('header .header-right');if(!header)return;
@@ -10,6 +11,8 @@
  const active=()=>document.getElementById('commute-panel')&&document.getElementById('life-dialog')?.open;
  const results=()=>document.getElementById('commute-results');
  const arrivalMessages={
+  connection_failed:'실시간 도착정보에 연결하지 못했어요. 카카오맵에서 경로를 확인해 주세요.',
+  provider_unavailable:'실시간 도착정보에 연결하지 못했어요. 카카오맵에서 경로를 확인해 주세요.',
   function_missing:'실시간 도착정보 서버가 아직 연결되지 않았어요. 카카오맵에서 경로를 확인할 수 있어요.',
   not_configured:'서울시 지하철 도착정보 연결 설정이 필요해요. 카카오맵에서 경로를 확인할 수 있어요.',
   unauthorized:'로그인 상태를 확인한 뒤 다시 시도해 주세요.',
@@ -95,19 +98,20 @@
  function inWindow(){const d=new Date(),t=d.toTimeString().slice(0,5);return d.getDay()>0&&d.getDay()<6&&(mode==='out'?t>=(prefs.start||'08:00')&&t<=(prefs.end||'10:00'):t>=(prefs.return||'18:00')&&t<='23:59');}
  function render(){
   const configured=prefs.home&&prefs.work;
-  window.lifeShow(`<section id="commute-panel"><h2>출퇴근길</h2><div class="commute-tabs"><button type="button" data-mode="out" aria-pressed="${mode==='out'}">출근</button><button type="button" data-mode="back" aria-pressed="${mode==='back'}">퇴근</button></div>${configured?`<h3>${esc(station())} → ${esc(destination())}</h3><div class="commute-results-head"><h4>서울시 도착정보 · 조회 기준</h4><button type="button" id="commute-refresh" aria-label="도착정보 새로고침">↻ 새로고침</button></div><div id="commute-results" aria-live="polite">새로고침을 누르면 다음 열차를 볼 수 있어요.</div><a target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/?sName=${encodeURIComponent(station()+'역')}&amp;eName=${encodeURIComponent(destination()+'역')}&amp;target=traffic" class="commute-map">카카오맵에서 경로 보기 ↗</a>`:'<p>집과 회사에서 이용하는 역을 저장해 주세요.</p>'}<details ${configured?'':'open'}><summary>내 경로·시간 설정</summary><form id="commute-form"><label>집 근처 역<input name="home" maxlength="30" required value="${esc(prefs.home)}" placeholder="역 이름"></label><label>회사 근처 역<input name="work" maxlength="30" required value="${esc(prefs.work)}" placeholder="역 이름"></label><label>출근 시작<input name="start" type="time" required value="${esc(prefs.start||'08:00')}"></label><label>출근 종료<input name="end" type="time" required value="${esc(prefs.end||'10:00')}"></label><label>퇴근 시작<input name="return" type="time" required value="${esc(prefs.return||'18:00')}"></label><label>출근 방향 필터 (선택)<input name="outToward" maxlength="40" value="${esc(prefs.outToward)}" placeholder="다음 역 이름 등"></label><label>퇴근 방향 필터 (선택)<input name="backToward" maxlength="40" value="${esc(prefs.backToward)}" placeholder="다음 역 이름 등"></label><button type="submit">내 경로 저장</button><span id="commute-save" role="status"></span></form></details><p class="commute-note">평일 설정 시간에는 이 창을 보는 동안 1분마다 갱신해요. 위치정보는 사용하지 않아요. 앱을 닫으면 조회도 멈춰요.</p></section>`);
+  window.lifeShow(`<section id="commute-panel"><h2>출퇴근길</h2><div class="commute-tabs"><button type="button" data-mode="out" aria-pressed="${mode==='out'}">출근</button><button type="button" data-mode="back" aria-pressed="${mode==='back'}">퇴근</button></div>${configured?`<h3>${esc(station())} → ${esc(destination())}</h3><p class="commute-note">실시간 열차 조회는 잠시 쉬고 있어요. 카카오맵에서 경로를 확인해 주세요.</p><a target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/?sName=${encodeURIComponent(station()+'역')}&amp;eName=${encodeURIComponent(destination()+'역')}&amp;target=traffic" class="commute-map">카카오맵에서 경로 보기 ↗</a>`:'<p>집과 회사에서 이용하는 역을 저장해 주세요.</p>'}<details ${configured?'':'open'}><summary>내 경로 설정</summary><form id="commute-form"><label>집 근처 역<input name="home" maxlength="30" required value="${esc(prefs.home)}" placeholder="역 이름"></label><label>회사 근처 역<input name="work" maxlength="30" required value="${esc(prefs.work)}" placeholder="역 이름"></label><div hidden><label>출근 시작<input name="start" type="time" required value="${esc(prefs.start||'08:00')}"></label><label>출근 종료<input name="end" type="time" required value="${esc(prefs.end||'10:00')}"></label><label>퇴근 시작<input name="return" type="time" required value="${esc(prefs.return||'18:00')}"></label><label>출근 방향 필터 (선택)<input name="outToward" maxlength="40" value="${esc(prefs.outToward)}" placeholder="다음 역 이름 등"></label><label>퇴근 방향 필터 (선택)<input name="backToward" maxlength="40" value="${esc(prefs.backToward)}" placeholder="다음 역 이름 등"></label></div><button type="submit">내 경로 저장</button><span id="commute-save" role="status"></span></form></details><p class="commute-note">카카오맵을 열 때만 출발역과 도착역을 카카오맵에 전달해요. 현재 위치는 사용하지 않아요.</p></section>`);
   document.querySelectorAll('#commute-panel [data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render();});
-  document.getElementById('commute-refresh')?.addEventListener('click',refresh);
+
   document.getElementById('commute-form').onsubmit=async e=>{
    e.preventDefault();const form=e.currentTarget,values=Object.fromEntries(new FormData(form));
    for(const field of ['home','work'])values[field]=values[field].trim().replace(/역$/,'');
    const message=document.getElementById('commute-save');
    if(!/^[가-힣a-zA-Z0-9·()\s]{1,30}$/.test(values.home)||!/^[가-힣a-zA-Z0-9·()\s]{1,30}$/.test(values.work)||values.start>values.end){message.textContent='역 이름과 출근 시간 범위를 확인해 주세요.';return;}
    const save=form.querySelector('[type=submit]');save.disabled=true;
-   try{await cloud.setSetting(key,values);prefs=values;if(active()){render();await refresh();}}catch{message.textContent='저장하지 못했어요. 다시 시도해 주세요.';save.disabled=false;}
+   try{await cloud.setSetting(key,values);prefs=values;if(active())render();}catch{message.textContent='저장하지 못했어요. 다시 시도해 주세요.';save.disabled=false;}
   };
  }
  async function refresh(){
+  if(!liveArrivals)return;
   const box=results(),origin=station(),direction=mode;
   if(!active()||document.hidden||!box||!origin||request===box)return;
   if(Date.now()-last<5000){box.textContent='잠시 후 다시 확인해 주세요.';return;}
@@ -163,6 +167,7 @@
    if(!active()||document.getElementById('commute-panel')!==panel)return;
   }
   render();
+  if(!liveArrivals)return;
   if(prefs.home&&prefs.work)refresh();
   clearInterval(timer);
   timer=setInterval(()=>{

@@ -1,0 +1,92 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const vm=require('node:vm'),fs=require('node:fs');
+const read=file=>fs.readFileSync(file,'utf8');
+const device=require('../features/device-diary.js');
+const home=require('../features/home-backup.js');
+const core={exports:{}};
+new Function('module',read('features/diary-durable.js').split('/* DIARY_DURABLE_UI_V1 */')[0])(core);
+const {seal,open,create}=core.exports;
+const pass='test fixture password',sample={format:'life-home-backup',version:1,records:[{body:'오늘의 일기 🪴'},{deleted:true,body:'휴지통'}]};
+const draft='life-private-v1:me:home:diary-draft-2026-12-27:tab',history='hq-diary-history-v1:me:home:2026-12-27';
+const makeKey=()=>crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+class Store{
+ getItem(k){return this[k]??null}
+ setItem(k,v){this[k]=v}
+ removeItem(k){delete this[k]}
+}
+test('migration round-trips a private draft and history across browser reopen',async()=>{
+ const key=await makeKey(),s=new Store(),raw=JSON.stringify(sample.records[0]);
+ s[draft]=raw;s[history]=JSON.stringify(sample.records);s.other='unrelated';
+ const vault=await device.create('me',s,async()=>key);
+ assert.equal(vault.getItem(draft),raw);assert.equal(s.other,'unrelated');
+ assert.ok(!JSON.stringify(s).includes('오늘의'));vault.close();assert.equal(vault.getItem(draft),null);
+ const again=await device.create('me',s,async()=>structuredClone(key));
+ assert.equal(again.getItem(draft),raw);assert.deepEqual(JSON.parse(again.getItem(history)),sample.records)
+});
+test('failed migration retains original and refuses replacement',async()=>{
+ const s=new Store();s[draft]='{"events":"original"}';s.setItem=()=>{throw Error('quota')};
+ const vault=await device.create('me',s,makeKey);
+ assert.equal(vault.hasErrors(),true);assert.throws(()=>vault.removeItem(draft));
+ assert.equal(s[draft],'{"events":"original"}')
+});
+test('other users cannot load a draft with this store interface',async()=>{
+ const s=new Store();s[draft]='{"events":"private"}';
+ const vault=await device.create('other',s,makeKey);
+ assert.deepEqual(vault.keys(),[]);assert.throws(()=>vault.setItem(draft,'{}'));assert.equal(s[draft],'{"events":"private"}')
+});
+test('missing device key preserves encrypted originals',async()=>{
+ const s=new Store(),v=await device.create('me',s,makeKey);await v.setItem(draft,'{}');
+ const original=s[draft],next=await device.create('me',s,makeKey);
+ assert.equal(next.hasErrors(),true);assert.equal(next.getItem(draft),null);assert.equal(s[draft],original)
+});
+test('rapid edits are serialized before draft removal',async()=>{
+ const s=new Store(),vault=await device.create('me',s,makeKey);
+ await Promise.all([vault.setItem(draft,'{"n":1}'),vault.setItem(draft,'{"n":2}')]);
+ assert.equal(vault.getItem(draft),'{"n":2}');
+ await Promise.all([vault.setItem(draft,'{}'),vault.removeItem(draft)]);assert.equal(s.getItem(draft),null)
+});
+test('offline saves leave an encrypted draft and recovery on retry',async()=>{
+ const s=new Store(),vault=await device.create('me',s,makeKey);let online=false,written;
+ const editor=create({persist:value=>written=vault.setItem(draft,JSON.stringify(value)),save:async v=>{if(!online)throw Error();return v},backup:v=>vault.setItem(history,JSON.stringify([v])),remove:()=>vault.removeItem(draft)});
+ editor.edit({events:'개인 글'});await written;assert.equal(await editor.flush(),false);assert.ok(s[draft]&&!s[draft].includes('개인 글'));
+ online=true;assert.equal(await editor.flush(),true);assert.equal(s.getItem(draft),null);assert.equal(JSON.parse(vault.getItem(history))[0].events,'개인 글')
+});
+test('home backup excludes trash by default, supports opt-in, never modifies input',async()=>{
+ const selected=home.select(sample);
+ assert.equal(selected.records.length,1);assert.equal(home.select(sample,true).records.length,2);assert.equal(sample.records.length,2);
+ const file=await seal(selected,pass,home.format);
+ assert.ok(!JSON.stringify(file).includes('오늘의'));assert.deepEqual(await open(file,pass,home.format),selected);
+ await assert.rejects(open(file,pass));await assert.rejects(open(file,'wrong',home.format));await assert.rejects(seal(sample,'short',home.format))
+});
+test('diary-only backup stays compatible and separate',async()=>{
+ const diary={...sample,format:'hq-diary-backup'},file=await seal(diary,pass);
+ assert.deepEqual(await open(file,pass),diary);await assert.rejects(open(file,pass,home.format))
+});
+test('home UI uses encrypted download and can still review old JSON',async()=>{
+ const nodes={},form={isConnected:true,querySelector:()=>({}),elements:{pass:{value:pass},again:{value:pass},trash:{checked:false}},reset(){}};
+ let result;
+ const ctx={window:{lifeCloud:{userId:'me'}},lifeDialog:{open:true},document:{querySelector:()=>form},lifeShow(){},lifeHome:{id:'A',name:'home'},lifeAll:async()=>sample.records.map(r=>({...r,home:'A'})),lifeDate:()=>'',lifeDownload:(name,data)=>result={name,data},lifeValidateImport:x=>x,roomPrefs:{},state:{},Blob,DiaryDurableCore:core.exports};
+ ctx.lifeCloud=ctx.window.lifeCloud;ctx.window=ctx;vm.runInNewContext(read('features/home-backup.js'),ctx);ctx.window.HQHomeBackup.exportHome();await form.onsubmit({preventDefault(){}});
+ assert.match(result.name,/\.hqhome$/);assert.ok(!result.data.includes('오늘의'));
+ const room=read('features/room-core.js');ctx.lifeReviewImport=data=>nodes.data=data;
+ vm.runInNewContext(room.slice(room.indexOf('async function lifeImport('),room.indexOf('function lifeReviewImport(')),ctx);
+ const restore=data=>ctx.lifeImport({target:{files:[{size:data.length,text:async()=>data}]}});
+ await restore(result.data);assert.equal(nodes.data,undefined);await form.onsubmit({preventDefault(){}});assert.equal(nodes.data.records.length,1);
+ await restore(JSON.stringify(sample));assert.equal(nodes.data.records.length,2);
+});
+test('paused backend sends no station or key to a provider',async()=>{
+ const src=require('node:module').stripTypeScriptTypes(read('supabase/functions/commute-arrivals/index.ts'));
+ let handler;const calls=[];
+ vm.runInNewContext(src,{Response,AbortSignal,Deno:{serve:f=>handler=f,env:{get:k=>k==='SUPABASE_URL'?'https://example.invalid':'test'}},fetch:async(url,opts)=>{
+  if(url.endsWith('/user'))return Response.json({id:'qa'});
+  if(url.endsWith('hq_approved'))return Response.json(true);
+  calls.push([new URL(url).origin,opts.redirect]);throw Error('offline');
+ }});
+ const response=await handler(new Request('https://example.invalid',{method:'POST',headers:{origin:'https://python01-creator.github.io',authorization:'Bearer test'},body:JSON.stringify({station:'테스트역'})}));
+ assert.equal(response.status,200);assert.equal((await response.json()).code,'paused');assert.deepEqual(calls,[]);assert.ok(!src.includes('SEOUL_SUBWAY_API_KEY'))
+});
+test('cache and entry point include the same privacy release',()=>{
+ for(const name of ['device-diary','home-backup','room-core','diary-durable','commute']){
+  for(const path of ['sw.js','index.html'])assert.ok(read(path).includes('features/'+name+'.js?v=privacy-v310'));
+ }
+});
