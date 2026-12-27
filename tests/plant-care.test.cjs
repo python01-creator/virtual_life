@@ -18,3 +18,26 @@ test('failed seed save keeps original plant, collection and retry form',async()=
 test('seed confirmation rejects an active plant changed on another device',async()=>{const a=await setup({xp:14});await a.click('#plant-next');a.change({cycleId:'another',xp:0});await a.submit();assert.equal(a.writes,0);assert.match(a.node('#plant-seed-form').status.textContent,/상태가 바뀌/);});
 test('private plant names are escaped in collection markup',async()=>{const a=await setup({collection:[{id:'safe',plant:'<img src=x onerror=alert(1)>'}]});await a.click('#plant-collection');assert.doesNotMatch(a.html,/<img src=x/);assert.match(a.html,/&lt;img/);});
 test('all growth stages render finite SVG and room reactions restore canvas state',()=>{let depth=0;const handlers={};const context={window:{matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>handlers[name]=fn},Path2D:class {ellipse(){}},plant(){},Date,Math,Number,Map,Event};vm.createContext(context);vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../features/plant-art.js'),'utf8'),context);const art=context.window.lifePlantArt;const samples=[0,1,2,4,6,8,10,11,12,14].map(x=>art.svg(x));assert.equal(new Set(samples).size,10);for(const svg of samples){assert.doesNotMatch(svg,/NaN|undefined/);assert.equal((svg.match(/<g[ >]/g)||[]).length,(svg.match(/<\/g>/g)||[]).length);}const canvas={save(){depth++},restore(){depth--},translate(){},scale(){},rotate(){},fill(){},stroke(){}};art.react('water');for(let i=0;i<5;i++)art.draw(canvas,110,509,1.15);assert.equal(depth,0);assert.match(art.svg(12),/첫 꽃/);assert.match(art.svg(14),/크림색 꽃/);});
+test('cultivar preserves progress and rewards preferred care',async()=>{
+ const a=await setup();
+ await a.click('#plant-choose');
+ const f=a.node('#plant-kind');
+ f.elements.species={value:'berry'};
+ await f.onsubmit({preventDefault(){}});
+ assert.equal(a.garden.xp,3);
+ assert.equal(a.garden.plant,'고수');
+ await a.click('#plant-water');
+ assert.equal(a.garden.xp,5);
+ await a.click('#plant-sun');
+ assert.equal(a.garden.xp,6);
+});
+test('new cultivar and archived cultivar remain distinct',async()=>{
+ const a=await setup({species:'jade',xp:14});
+ await a.click('#plant-next');
+ a.node('#plant-seed-form').elements.species={value:'sunflower'};
+ await a.submit();
+ assert.equal(a.garden.collection[0].species,'jade');
+ assert.equal(a.garden.species,'sunflower');
+ await a.click('#plant-sun');
+ assert.equal(a.garden.xp,2);
+});
