@@ -41,3 +41,12 @@ test('new cultivar and archived cultivar remain distinct',async()=>{
  await a.click('#plant-sun');
  assert.equal(a.garden.xp,2);
 });
+test('preview matches the saved growth including cap and low light',async()=>{
+ const a=await setup({species:'berry',xp:13});
+ assert.equal(a.node('#plant-water-wait').textContent,'성장 +1칸');
+ await a.click('#plant-water');assert.equal(a.garden.xp,14);assert.match(a.html,/성장 \+1칸 · 다 자랐어요/);
+ const b=await setup({species:'berry',sun:12});
+ assert.equal(b.node('#plant-water-wait').textContent,'햇빛 30% 필요');
+ await b.click('#plant-water');assert.equal(b.garden.xp,3);assert.match(b.html,/햇빛 30% 필요/);
+ await b.click('#plant-sun');assert.equal(b.garden.xp,4);
+});

@@ -41,7 +41,19 @@
  function wait(field){return Math.max(0,6*3600000-(Date.now()-(Number(plant[field])||0)));}
  function remain(ms){const m=Math.ceil(ms/60000);return m>=60?Math.floor(m/60)+'시간 '+m%60+'분':m+'분';}
 
- function refreshCare(){for(const id of ['plant-choose','plant-next','plant-collection','plant-rename']){const b=document.querySelector('#'+id);if(b)b.disabled=busy;}for(const [kind,field] of [['water','lastWater'],['sun','lastSun']]){const b=document.querySelector('#plant-'+kind),hint=document.querySelector('#plant-'+kind+'-wait');if(!b||!hint)return;const remaining=wait(field);b.disabled=busy||remaining>0;hint.textContent=remaining?'다음 돌봄까지 '+remain(remaining):'지금 줄 수 있어요.';}}
+ function predict(kind){
+  const level=Math.min(100,plant[kind]+28);
+  const water=kind==='water'?level:plant.water;
+  const sun=kind==='sun'?level:plant.sun;
+  const missing=[];
+  if(water<30)missing.push('수분');
+  if(sun<30)missing.push('햇빛');
+  const preferred=kind==='water'?plant.species==='berry':['jade','sunflower'].includes(plant.species);
+  const gain=missing.length?0:Math.min(14-plant.xp,preferred?2:1);
+  const hint=plant.xp>=14?'성장 완료':gain?'성장 +'+gain+'칸':missing.join('·')+' 30% 필요';
+  return {level,gain,hint};
+ }
+ function refreshCare(){for(const id of ['plant-choose','plant-next','plant-collection','plant-rename']){const b=document.querySelector('#'+id);if(b)b.disabled=busy;}for(const [kind,field] of [['water','lastWater'],['sun','lastSun']]){const b=document.querySelector('#plant-'+kind),hint=document.querySelector('#plant-'+kind+'-wait');if(!b||!hint)return;const remaining=wait(field);b.disabled=busy||remaining>0;hint.textContent=remaining?'다음 돌봄까지 '+remain(remaining):predict(kind).hint;}}
  function render(message=''){
   const [name,preference,leaf,bud,bloom,final]=profile(plant.species);
   const steps=name==='크림꽃'?[[0,'씨앗'],[1,'새싹'],[4,'새잎'],[8,'위로 뻗은 잎'],[11,bud],[12,bloom],[14,final]]:[[0,'씨앗'],[1,'새싹'],[4,leaf],[8,bud],[11,bloom],[14,final]];
@@ -52,7 +64,9 @@
   document.querySelector('#plant-water').onclick=()=>care('water',true);document.querySelector('#plant-sun').onclick=()=>care('sun',true);document.querySelector('#plant-rename').onclick=rename;document.querySelector('#plant-collection').onclick=openCollection;const pick=document.querySelector('#plant-choose');if(pick)pick.onclick=choose;const next=document.querySelector('#plant-next');if(next)next.onclick=nextSeed;refreshCare();
  }
  async function open(){lifeShow('<h2>식물 성장 상태</h2><p role="status">화분 상태를 불러오는 중…</p>');try{await read();render();}catch{lifeShow('<h2>식물 성장 상태</h2><p>불러오지 못했어요. 잠시 후 다시 눌러 주세요.</p>');}}
- async function care(kind,showStatus=false){if(busy)return;const view=document.querySelector('#plant-growth-gauge');busy=true;refreshCare();const renameButton=document.querySelector('#plant-rename');if(renameButton)renameButton.disabled=true;try{await read();const field=kind==='water'?'lastWater':'lastSun';if(wait(field)){const msg='다음 '+(kind==='water'?'물주기':'햇빛 주기')+'는 '+remain(wait(field))+' 뒤에 가능해요.';if(showStatus){if(view?.isConnected)render(msg);}else toast(msg);return;}const next={...plant,[field]:Date.now(),[kind]:Math.min(100,plant[kind]+28)};if(next.water>=30&&next.sun>=30)next.xp=Math.min(14,next.xp+((kind==='water'?plant.species==='berry':['jade','sunflower'].includes(plant.species))?2:1));await write(next);if(kind==='water'){waterUntil=Date.now()+3000;toast('촉촉하게 물을 줬어요 🌱');}if(showStatus&&view?.isConnected){render(kind==='water'?'잎이 물을 머금고 살짝 고개를 들었어요.':'잎 사이로 따뜻한 빛이 스며들어요.');react(kind);}}catch{if(showStatus&&view?.isConnected){const el=document.querySelector('#plant-care-message');if(el)el.textContent='저장하지 못했어요. 다시 시도해 주세요.';}else toast('물주기를 저장하지 못했어요. 다시 눌러 주세요.');}finally{busy=false;refreshCare();const b=document.querySelector('#plant-rename');if(b)b.disabled=false;}}
+ async function care(kind,showStatus=false){if(busy)return;const view=document.querySelector('#plant-growth-gauge');busy=true;refreshCare();const renameButton=document.querySelector('#plant-rename');if(renameButton)renameButton.disabled=true;try{await read();const field=kind==='water'?'lastWater':'lastSun';if(wait(field)){const msg='다음 '+(kind==='water'?'물주기':'햇빛 주기')+'는 '+remain(wait(field))+' 뒤에 가능해요.';if(showStatus){if(view?.isConnected)render(msg);}else toast(msg);return;}const {level,gain,hint}=predict(kind);
+ const next={...plant,[field]:Date.now(),[kind]:level,xp:plant.xp+gain};
+ await write(next);if(kind==='water'){waterUntil=Date.now()+3000;toast('촉촉하게 물을 줬어요 🌱');}if(showStatus&&view?.isConnected){render((kind==='water'?'물을 줬어요. ':'햇빛을 쬐었어요. ')+hint+(gain&&next.xp===14?' · 다 자랐어요!':''));react(kind);}}catch{if(showStatus&&view?.isConnected){const el=document.querySelector('#plant-care-message');if(el)el.textContent='저장하지 못했어요. 다시 시도해 주세요.';}else toast('물주기를 저장하지 못했어요. 다시 눌러 주세요.');}finally{busy=false;refreshCare();const b=document.querySelector('#plant-rename');if(b)b.disabled=false;}}
  function react(kind){window.lifePlantArt?.react(kind);const picture=document.querySelector('.plant-gauge-picture');if(picture)picture.classList.add('is-'+kind);}
  function dateLabel(value){const d=new Date(value);return Number.isNaN(d.getTime())?'함께 키운 식물':d.toLocaleDateString('ko-KR')+' · 선반에 놓은 날';}
  function showCollection(){const rows=collection();lifeShow('<div class="eyebrow">MY PLANT SHELF</div><h2>함께 키운 식물</h2><p>다 키운 식물은 여기에서 계속 함께해요.</p><div class="plant-collection-grid">'+(rows.length?rows.slice().reverse().map(row=>'<article>'+svg(14,row.species||'cream')+'<small>'+profile(row.species)[0]+'</small><h3>'+lifeText(row.plant)+'</h3><p>'+lifeText(dateLabel(row.completedAt))+'</p></article>').join(''):'<p>첫 식물을 다 키운 뒤 새 씨앗을 심으면 이 선반에 남아요.</p>')+'</div><p class="app-status">캐릭터 설정 → 가구 배치에서 식물 선반을 방에 놓을 수 있어요.</p><button class="ghost" id="plant-back">돌아가기</button>');document.querySelector('#plant-back').onclick=open;}

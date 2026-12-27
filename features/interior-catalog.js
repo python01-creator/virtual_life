@@ -78,7 +78,7 @@
  };
  function bedAction(item){restBed(item);}
  let occupiedChair=null;
- const standBase=standUp;standUp=function(){if(posture==='chair'||posture==='study-chair'){posture='stand';occupiedChair=null;syncChairs(scene());return;}if(bedRest&&posture!=='stand'){posture='stand';player.x=Math.min(865,bedRest.x+specs.bed.w+38);player.y=Math.min(roomWalkBottom()-5,bedRest.y+specs.bed.h-12);bedRest=null;return;}if(scene()!=='study'&&posture==='desk'){posture='stand';player.y=Math.min(roomWalkBottom()-5,player.y+34);mongle.until=0;bedRest=null;return;}bedRest=null;return standBase();};
+ const standBase=standUp;standUp=function(){if(posture==='chair'||posture==='study-chair'){window.lifeSeatMotion=null;posture='stand';occupiedChair=null;syncChairs(scene());return;}if(bedRest&&posture!=='stand'){posture='stand';player.x=Math.min(865,bedRest.x+specs.bed.w+38);player.y=Math.min(roomWalkBottom()-5,bedRest.y+specs.bed.h-12);bedRest=null;return;}if(scene()!=='study'&&posture==='desk'){posture='stand';player.y=Math.min(roomWalkBottom()-5,player.y+34);mongle.until=0;bedRest=null;return;}bedRest=null;return standBase();};
  const mongleStaysInBedroom=()=>roomPrefs.mongleStaysInBedroom===true;
  function restMongle(item){clearTimeout(petCareTimer);petRestItem=item;roomPrefs.mongleStaysInBedroom=true;window.lifeBedroomPetResting=true;mongle.until=Date.now()+4200;mongle.row=0;mongle.x=item.x+specs.doghouse.w/2;mongle.y=item.y+168*specs.doghouse.h/190;save();close();window.dispatchEvent(new CustomEvent('hq-mongle-care',{detail:'rest'}));toast('몽글이는 침대방에서 쉬어요. 문이 닫혀 있어 다른 방에는 따라오지 않아요 ♡');}
  function careMongle(item,kind){clearTimeout(petCareTimer);petRestItem=item;window.lifeBedroomPetResting=mongleStaysInBedroom();const food=kind==='food';mongle.until=Date.now()+2600;mongle.row=0;mongle.x=item.x+(food?26:162)*specs.doghouse.w/187;mongle.y=item.y+169*specs.doghouse.h/190;close();window.dispatchEvent(new CustomEvent('hq-mongle-care',{detail:kind}));toast(food?'몽글이가 밥을 맛있게 먹어요 ♡':'몽글이가 시원하게 물을 마셔요 ♡');const key=roomKey();petCareTimer=setTimeout(()=>{if(roomKey()===key&&scene()==='bedroom')mongle.until=0;},2600);}
@@ -101,7 +101,25 @@
    lifeShow('<h2>세계 라디오</h2><p>지구 곳곳의 방송을 Radio Garden에서 들어보세요.</p><a class="primary" href="https://radio.garden/" target="hq-world-radio" rel="noopener noreferrer">라디오가든 열기 ↗</a><p class="work-note">외부 사이트에서 재생해요. HQ는 그대로 열려 있어요.</p>');return;
   }if(type==='todo')return window.lifeTodoOnly?.();if(type==='board')return window.lifeSimpleToday?.open?.();if(type==='computer')return openPanel('notion');if(type==='focus'){openPanel('focus');const seat=[...document.querySelectorAll('#panel button')].find(b=>b.textContent==='의자에 앉기');if(seat)seat.onclick=()=>sitAtDesk(item);return;}if(type==='study')return openPanel('study');if(type==='calendar')return openPanel('calendar');if(type==='work'){if(window.lifeWorkday?.open)return window.lifeWorkday.open();toast('근무기록을 준비 중이에요. 잠시 후 다시 눌러 주세요.');return;}const b=document.querySelector(source[type]);if(b?.onclick)b.onclick({...actionsEvent(),plantAction});
  }
- function activate(item,plantAction){if(item.type==='radio'){run(item);return;}if(item.type==='bed'){restBed(item);return;}if(item.type==='work'){close();window.lifeRoomInteraction?.cancel();window.lifeFurnitureMotion(nodes.get(item.id),item.type,()=>run(item));return;}const s=specs[item.type],desk=['computer','focus'].includes(item.type);window.lifeRoomInteraction?.walkTo(item.x+s.w/2,Math.min(roomWalkBottom(),item.y+s.h+25),()=>window.lifeFurnitureMotion(nodes.get(item.id),item.type,()=>{if(desk){posture='desk';player.x=item.x+s.w/2;player.y=item.y+s.h-5;mongle.until=Number.MAX_SAFE_INTEGER;mongle.x=Math.max(88,player.x-62);mongle.y=Math.min(roomWalkBottom()-10,player.y+34);}run(item,plantAction);}));}
+ function activate(item,plantAction){
+
+  if(item.type==='bed'){restBed(item);return;}
+  const perform=()=>run(item,plantAction);
+  const use=()=>window.lifeFurnitureMotion(nodes.get(item.id),item.type,perform);
+  if(item.type==='work'){close();window.lifeRoomInteraction?.cancel();use();return;}
+  if(['computer','focus'].includes(item.type)&&useDesk(item.id,use))return;
+  const spec=specs[item.type];
+  // Small items placed on a desk use that desk's actual chair.
+  if(!spec.solid&&item.type!=='board'){
+   const cx=item.x+spec.w/2,cy=item.y+spec.h/2;
+   syncChairs(scene());
+   for(const chair of chairs.values()){
+    if(chair.containsItem(cx,cy)&&chair.approach(use))return;
+   }
+  }
+  if(item.type==='radio'){run(item);return;}
+  window.lifeRoomInteraction?.walkTo(item.x+spec.w/2,Math.min(roomWalkBottom(),item.y+spec.h+25),use);
+ }
  function refresh(){const list=items(),active=new Set(list.map(i=>i.id));for(const [id,node]of nodes)if(!active.has(id)){node.remove();nodes.delete(id);}for(const item of list){const s=specs[item.type];let b=nodes.get(item.id);if(!b){b=document.createElement('button');b.className='interior-item';b.type='button';b.dataset.itemId=item.id;b.dataset.layoutKey='interior:'+item.id;wrap.append(b);nodes.set(item.id,b);b.onclick=e=>{e.stopPropagation();if(roomEditing)return;if(scene()==='bedroom'&&posture==='lie'&&item.type!=='bed')standUp();if(item.type==='doghouse'&&e.detail){const r=b.getBoundingClientRect(),x=(e.clientX-r.left)*187/r.width,y=(e.clientY-r.top)*190/r.height;if(y>=148&&x<=50){careMongle(item,'food');return;}if(y>=148&&x>=137){careMongle(item,'water');return;}}activate(item);};window.lifeBindFurnitureDrag(b,()=>({x:item.x,y:item.y}),(x,y)=>{
  item.x=Math.round(Math.max(76,Math.min(880-s.w,x)));
  item.y=Math.round(Math.max(84,Math.min(568+roomFloorDepth()-s.h,y)));
@@ -134,6 +152,15 @@
  window.addEventListener('click',e=>{if(roomEditing||lifePage!=='room'||scene()==='study'||e.target!==canvas||document.querySelector('dialog[open]'))return;e.preventDefault();e.stopImmediatePropagation();if(scene()==='bedroom'&&posture==='lie')standUp();const r=roomWorldBounds();window.lifeRoomInteraction?.walkTo((e.clientX-r.left)*960/r.width,(e.clientY-r.top)*650/r.height);},true);
  const drawMongleBase=drawMongle;drawMongle=function(t){if(mongleStaysInBedroom()&&scene()!=='bedroom')return;return drawMongleBase(t);};
  const chairs=new Map();
+ function useDesk(id,action){
+  if(roomEditing||roomPrefs.activeSpace==='dream')return false;
+  syncChairs(scene());
+  if(id==='office')id=items().find(i=>i.type==='computer')?.id;
+  const chair=chairs.get(id);
+  if(!chair||chair.hidden||!chair.isConnected)return false;
+  return chair.approach(action);
+ }
+ window.lifeUseDesk=useDesk;
  function syncChairs(kind){
   const defaults=kind==='study'&&roomPrefs.activeSpace==='current'
    ?objects.filter(item=>['focus','notion','study'].includes(item.id)&&!window.lifeStaticFurniture?.isHidden(item.id)):[];
@@ -157,6 +184,7 @@
     wrap.append(chair);
     chairs.set(key,chair);
    }
+   chair.containsItem=(cx,cy)=>cx>=desk.x&&cx<=desk.x+spec.w&&cy>=desk.y&&cy<=desk.y+spec.h;
    chair.hidden=roomEditing;
    chair.classList.toggle('has-canvas-art',Boolean(builtInSeat));
    chair.style.left=(builtInSeat?desk.x+builtInSeat.left:x-17)/9.6+'%';
@@ -169,17 +197,29 @@
    chair.setAttribute('aria-pressed',String(seatedHere()));
    chair.onclick=()=>{
     if(roomEditing)return;
-    if(seatedHere()){standUp();canvas.focus({preventScroll:true});return;}
+    if(seatedHere()){window.lifeRoomInteraction.cancel();standUp();canvas.focus({preventScroll:true});return;}
+    chair.approach();
+   };
+   chair.approach=action=>{
+    if(seatedHere()){
+     window.lifeRoomInteraction.cancel();
+     if(action)window.lifeRoomInteraction.afterSeat(action,seatedHere);
+     return true;
+    }
     const approachY=Math.min(roomWalkBottom(),y+22);
-    window.lifeRoomInteraction?.walkTo(x,approachY,()=>{
+    const moving=window.lifeRoomInteraction.walkTo(x,approachY,()=>{
      if(!chair.isConnected||chair.hidden||roomEditing)return;
+     window.lifeSeatMotion={start:performance.now(),dx:player.x-x,dy:player.y-y};
      occupiedChair=chair;
      posture=desk.id==='study'?'study-chair':'chair';
      player.x=x;
      player.y=y;
      syncChairs(scene());
      canvas.focus({preventScroll:true});
+     if(action)window.lifeRoomInteraction.afterSeat(action,seatedHere);
     },(floorX,floorY)=>Math.abs(floorX-x)<=36&&Math.abs(floorY-approachY)<=28);
+    if(moving)window.lifeRoomInteraction.showDestination(label);
+    return moving;
    };
   }
   for(const [key,chair] of chairs)if(!visible.has(key)){chair.remove();chairs.delete(key);}

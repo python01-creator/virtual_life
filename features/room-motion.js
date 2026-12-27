@@ -389,6 +389,18 @@
    drawPatch(.52,handY-.075,.23,.15,-w*.22,-h*.035,w*.23,h*.15);
    ac.restore();
    ac.restore();
+  }else if(seated&&window.lifeSeatMotion&&!reducedMotion.matches&&t-window.lifeSeatMotion.start<240){
+   const {start,dx,dy}=window.lifeSeatMotion;
+   const u=Math.max(0,(t-start)/240),ease=u*u*(3-2*u);
+   const px=x+dx*(1-ease),py=y+dy*(1-ease);
+   const frame=u<.48?currentAvatarFrame(0):img;
+   const height=h+(14*(1-ease)-3*Math.sin(Math.PI*u))*scale;
+   const width=height*frame.naturalWidth/(frame.naturalHeight||1);
+   ac.save();
+   ac.translate(px,py);
+   ac.rotate(-.09*Math.sin(Math.PI*u));
+   ac.drawImage(frame,-width/2,-height,width,height);
+   ac.restore();
   }else if(posture==='study-chair'&&window.lifeStudyFocusActive&&!reducedMotion.matches){
    const writing=Math.sin(t/115)*.35;
    ac.save();
@@ -455,6 +467,3 @@
  window.lifeRoomMotion={updateMongle,prepare(){if(typeof roomPrefs==='undefined'||roomEditing)return;if(posture==='stand')free(player);if(!window.lifeBedroomPetResting)free(mongle);}};
  const style=document.createElement('style');style.textContent='#room,#room-actors{image-rendering:auto!important}#room-actors{position:absolute;inset:0;width:100%;height:100%;z-index:7;pointer-events:none!important;background:transparent;cursor:inherit}.study-notebook-hit{min-width:0!important;min-height:0!important}.canvas-wrap button{touch-action:manipulation}.family-room-floor{pointer-events:none}.family-scene-hit{pointer-events:auto}';document.head.append(style);
 })();
-
-
-
