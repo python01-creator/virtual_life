@@ -197,17 +197,17 @@
    chair.setAttribute('aria-pressed',String(seatedHere()));
    chair.onclick=()=>{
     if(roomEditing)return;
-    if(seatedHere()){standUp();canvas.focus({preventScroll:true});return;}
+    if(seatedHere()){window.lifeRoomInteraction.cancel();standUp();canvas.focus({preventScroll:true});return;}
     chair.approach();
    };
    chair.approach=action=>{
     if(seatedHere()){
      window.lifeRoomInteraction.cancel();
-     action?.();
+     if(action)window.lifeRoomInteraction.afterSeat(action,seatedHere);
      return true;
     }
     const approachY=Math.min(roomWalkBottom(),y+22);
-    return window.lifeRoomInteraction.walkTo(x,approachY,()=>{
+    const moving=window.lifeRoomInteraction.walkTo(x,approachY,()=>{
      if(!chair.isConnected||chair.hidden||roomEditing)return;
      window.lifeSeatMotion={start:performance.now(),dx:player.x-x,dy:player.y-y};
      occupiedChair=chair;
@@ -218,6 +218,8 @@
      canvas.focus({preventScroll:true});
      if(action)window.lifeRoomInteraction.afterSeat(action,seatedHere);
     },(floorX,floorY)=>Math.abs(floorX-x)<=36&&Math.abs(floorY-approachY)<=28);
+    if(moving)window.lifeRoomInteraction.showDestination(label);
+    return moving;
    };
   }
   for(const [key,chair] of chairs)if(!visible.has(key)){chair.remove();chairs.delete(key);}
