@@ -289,7 +289,12 @@
     return count || 0;
   }
 
-  window.lifeCloud = { configured, ready, saveDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, getSettingRevision, compareAndSetSetting, getCommuteArrivals, reportCommuteDisplay, countRecords };
+  async function backupDiary({id,home,when,updated}){
+    await requireUser();
+    const {data,error}=await client.functions.invoke('notion-diary',{body:{id,home,date:when,updated}});
+    return error?(error.context?.status===403?'forbidden':'failed'):data?.code||'failed';
+  }
+  window.lifeCloud = { configured, ready, saveDiary, backupDiary, get userId() { return currentUser?.id || null; }, listRecords, putRecord, deleteRecord, getSetting, setSetting, getSettingRevision, compareAndSetSetting, getCommuteArrivals, reportCommuteDisplay, countRecords };
 
 /* PRIVATE_ALBUM_API_V1 */
 const albumResult=async request=>{const {data,error}=await request;if(error)throw error;return data;};
