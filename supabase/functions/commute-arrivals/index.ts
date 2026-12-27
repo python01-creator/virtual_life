@@ -28,7 +28,7 @@ Deno.serve(async req => {
   if(now-(requests.get(account.id)||0)<5000)return respond({code:'rate_limited'},429);
   requests.set(account.id,now);if(requests.size>1000)for(const [id,at]of requests)if(now-at>60000)requests.delete(id);
   const saved=cache.get(station);if(saved&&now-saved.at<30000)return respond({station,fetchedAt:saved.at,arrivals:saved.rows});
-  const upstream=await fetch('http://swopenapi.seoul.go.kr/api/subway/'+encodeURIComponent(key)+'/json/realtimeStationArrival/0/30/'+encodeURIComponent(station),{signal:AbortSignal.timeout(8000)});
+  const upstream=await fetch('https://swopenapi.seoul.go.kr/api/subway/'+encodeURIComponent(key)+'/json/realtimeStationArrival/0/30/'+encodeURIComponent(station),{redirect:'error',signal:AbortSignal.timeout(8000)});
   if(!upstream.ok)return respond({code:'provider_unavailable'},502);
   const payload=await upstream.json();
   if(payload.errorMessage?.status&&Number(payload.errorMessage.status)!==200)return respond({code:'provider_unavailable'},502);
