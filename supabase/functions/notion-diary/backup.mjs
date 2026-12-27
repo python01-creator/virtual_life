@@ -12,7 +12,7 @@ function chunks(value){
  check(list.length<=95&&new TextEncoder().encode(value).length<380000,'too_long');
  return list;
 }
-export async function backup(record,source,api){
+export async function backup(record,source,api,lease){
  const day=record.when;
  check(record.kind==='diary'&&!record.deleted&&/^\d{4}-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day,'date');
  const key=await digest(JSON.stringify([record.home,record.id]));
@@ -26,23 +26,39 @@ export async function backup(record,source,api){
  check(!match.has_more&&match.results.length<=1,'ambiguous');
  let page=match.results[0],blocks=[],status='saved';
  if(page){
-  check(page.properties.Date?.date?.start===day,'ambiguous');
+  const date=page.properties?.Date?.date;
+  check(date?.start===day&&date.end==null&&!date.time_zone,'ambiguous');
+  await lease?.remember(page.id);
   let cursor;
   do{
    const result=await api('blocks/'+page.id+'/children?page_size=100'+(cursor?'&start_cursor='+encodeURIComponent(cursor):''));
    blocks.push(...result.results);cursor=result.next_cursor;
   }while(cursor);
   const found=blocks.filter(b=>b.type==='paragraph'&&plain(b.paragraph.rich_text).includes('\n'+marker));
-  check(found.length<=1);
-  if(found.length){
-   const b=found[0],old=plain(b.paragraph.rich_text),i=old.lastIndexOf('\n'+marker);
+  // Never overwrite a Notion block. Even a last-second edit or link is safe.
+  const latest=found.at(-1);
+  if(latest){
+   const old=plain(latest.paragraph.rich_text),i=old.lastIndexOf('\n'+marker);
    const previous=old.slice(i+marker.length+1);
-   check(await digest(old.slice(0,i))===previous);
+   const original=old.slice(0,i);
+   const revision='HQ 일기 수정본\n';
+   const content=original.startsWith(revision)?original.slice(revision.length):original;
+   check(await digest(content)===previous);
    if(previous===hash)status='unchanged';
-   else await api('blocks/'+b.id,'PATCH',{paragraph:paragraph.paragraph});
-  }else await api('blocks/'+page.id+'/children','PATCH',{children:[paragraph]});
+   else paragraph.paragraph.rich_text.unshift(text(revision));
+  }
+  if(status==='saved')await api('blocks/'+page.id+'/children','PATCH',{children:[paragraph]});
  }else{
-  page=await api('pages','POST',{parent:{type:'data_source_id',data_source_id:source},properties:{Name:{title:chunks(title)},Date:{date:{start:day}}},children:[paragraph]});
+  const properties={Name:{title:chunks(title)},Date:{date:{start:day}}};
+  await lease?.beforeCreate();
+  try{
+   page=await api('pages','POST',{parent:{type:'data_source_id',data_source_id:source},properties,children:[paragraph]});
+  }catch(error){
+   // A timeout may mean Notion created the page. Never retry blindly.
+   if(['access','rejected','rate'].includes(error.message))await lease?.rejected();
+   throw error;
+  }
+  await lease?.remember(page.id);
  }
  if(record.photo){
   const tag='HQ 사진 · '+key+' · '+await digest(record.photo);
