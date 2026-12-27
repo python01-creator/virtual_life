@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  chrome:
+  webkit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -13,16 +13,17 @@ jobs:
         with:
           persist-credentials: false
       - run: npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+      - run: "$RUNNER_TEMP/qa/node_modules/.bin/playwright-core install --with-deps webkit"
       - name: Check persistent storage and mobile backup with synthetic data
         run: |
           export NODE_PATH="$RUNNER_TEMP/qa/node_modules"
           node <<'NODE'
-          const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require('node:assert/strict');
+          const {webkit}=require('playwright-core'),fs=require('node:fs'),assert=require('node:assert/strict');
           const path=process.env.RUNNER_TEMP+'/hq-test-profile';
           const origin='http://127.0.0.1:8088/';
           const key='life-private-v1:test:home:diary-draft-2026-12-27:qa';
           async function start(){
-            const ctx=await chromium.launchPersistentContext(path,{channel:'chrome',headless:true,viewport:{width:375,height:812},isMobile:true,hasTouch:true,acceptDownloads:true});
+            const ctx=await webkit.launchPersistentContext(path,{headless:true,viewport:{width:375,height:812},isMobile:true,hasTouch:true,acceptDownloads:true});
             const page=ctx.pages()[0]||await ctx.newPage();
             await page.route('**/*',r=>r.request().url()===origin?r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width"><dialog></dialog>'}):r.abort());
             await page.goto(origin);
@@ -44,7 +45,7 @@ jobs:
             try{
               const value=await page.evaluate(async k=>JSON.parse((await HQDeviceDiary.create('test',localStorage)).getItem(k)).events,key);
               assert.equal(value,'가상 일기');
-              console.log('Chrome restart and IndexedDB key recovery passed');
+              console.log('WebKit restart and IndexedDB key recovery passed');
               await page.addScriptTag({content:fs.readFileSync('features/diary-durable.js','utf8').split('/* DIARY_DURABLE_UI_V1 */')[0]});
               await page.addScriptTag({path:'features/home-backup.js'});
               await page.evaluate(()=>{
@@ -80,5 +81,5 @@ jobs:
     steps:
       - name: Seoul sample over HTTPS only
         run: |
-          curl --proto '=https' -fsS --max-time 20 'https://swopenapi.seoul.go.kr/api/subway/sample/json/realtimeStationArrival/0/5/%EC%84%9C%EC%9A%B8' -o "$RUNNER_TEMP/sample.json"
+          curl --retry 1 --proto '=https' -fsS --max-time 20 'https://swopenapi.seoul.go.kr/api/subway/sample/json/realtimeStationArrival/0/5/%EC%84%9C%EC%9A%B8' -o "$RUNNER_TEMP/sample.json"
           node -e "const data=JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP+'/sample.json'));console.log('Sample status',data.errorMessage?.status,'Rows',data.realtimeArrivalList?.length);if(!Array.isArray(data.realtimeArrivalList))process.exit(1)"
