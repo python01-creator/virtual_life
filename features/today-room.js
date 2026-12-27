@@ -178,15 +178,31 @@
   },260);
  }
  window.lifeFurnitureMotion=useFurniture;
+ let actionSeat=null;
+ function afterSeat(action,seated){
+  actionSeat=seated;
+  action();
+ }
+ function finishDeskAction(){
+  if(!actionSeat||window.lifeStudyFocusActive||document.querySelector('dialog[open]'))return;
+  const seated=actionSeat;
+  actionSeat=null;
+  if(seated())standUp();
+ }
+ document.addEventListener('close',()=>requestAnimationFrame(finishDeskAction),true);
+ window.addEventListener('life-place-changed',()=>{actionSeat=null;window.lifeSeatMotion=null;});
+ const deskLinks=[
+  ['.study-notebook-hit,.past-story-album','study'],
+  ['.focus-clock-hit,.story-object-link','focus'],
+  ['.notion-monitor-hit,.writing-notebook','notion']
+ ];
  function activate(b,e){
-  if(posture==='study-chair'&&b.matches('.study-notebook-hit')){
-   cancel();
-   useFurniture(b,'study',()=>b.onclick?.(e));
-   return;
-  }
+  const desk=deskLinks.find(([selector])=>b.matches(selector))?.[1];
+  if(desk&&window.lifeUseDesk?.(desk,()=>useFurniture(b,desk,()=>b.onclick?.(e))))return;
   const r=roomWorldBounds(),rect=b.getBoundingClientRect(),label=(b.title||b.getAttribute('aria-label')||'가구').split(' · ')[0];const ok=walkTo((rect.left-r.left+rect.width/2)*960/r.width,Math.min(roomWalkBottom(),(rect.bottom-r.top)*650/r.height+30),()=>useFurniture(b,b.matches('.study-notebook-hit')?'study':b.matches('.notion-monitor-hit,.focus-clock-hit')?'focus':'writing',()=>b.onclick?.(e)));if(ok&&route.length){select(b);status(label+'로 이동 중…');}}
  const walkableFurniture='.study-notebook-hit,.story-object-link,.todo-furniture-hit,.today-board-hit,.memory-object-link,.study-notebook-hit,.story-room-item,.writing-room-object,.growth-plant-link,.family-scene-hit,.notion-monitor-hit,.focus-clock-hit,.story-award-frame,.past-story-album';
  function activateObject(o){
+  if(['focus','notion','study'].includes(o.id)&&window.lifeUseDesk?.(o.id,()=>useFurniture(null,o.id,()=>openPanel(o.id))))return;
   if(o.id==='rest'&&!window.lifeStaticFurniture?.isHidden('rest')){
    cancel();
    useSofa();
@@ -194,7 +210,7 @@
   }
   const ok=walkTo(o.x+o.w/2,Math.min(roomWalkBottom(),o.y+o.h+28),()=>useFurniture(null,o.id,()=>o.id==='today'?window.lifeTodoOnly?.():openPanel(o.id)));if(ok&&route.length)status(o.label+'로 이동 중…');
  }
- window.lifeRoomInteraction={walkTo,cancel,activate,activateObject,activateFromKeyboard(button,event){
+ window.lifeRoomInteraction={walkTo,cancel,afterSeat,activate,activateObject,activateFromKeyboard(button,event){
   if(!button.matches(walkableFurniture)||typeof button.onclick!=='function')return false;
   activate(button,event);
   return true;
@@ -339,7 +355,9 @@
  const study=objects.find(o=>o.id==='study');
  const inStudy=roomPrefs.activeSpace==='current'&&(window.lifeInterior?.scene()??'study')==='study';
  const focusing=Boolean(window.lifeStudyFocusActive);
- if(focusing&&!wasFocusing&&inStudy&&!roomEditing&&study&&!window.lifeStaticFurniture?.isHidden('study')){
+ if(actionSeat&&!actionSeat())actionSeat=null;
+ if(!focusing&&wasFocusing)finishDeskAction();
+ if(focusing&&!wasFocusing&&!actionSeat?.()&&inStudy&&!roomEditing&&study&&!window.lifeStaticFurniture?.isHidden('study')){
   cancel();
   posture='study-chair';
   player.x=study.x+study.w/2;
@@ -374,7 +392,3 @@ const sofa=objects.find(o=>o.id==='rest');speaker.hidden=roomEditing||roomPrefs.
 
 
 (()=>{const style=document.createElement('style');style.textContent='[data-simple-tasks] input[type=text]::placeholder{color:#969d8b;opacity:1;font-weight:400}';document.head.append(style);})();
-
-
-
-
