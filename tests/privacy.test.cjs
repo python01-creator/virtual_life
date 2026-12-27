@@ -74,7 +74,7 @@ test('home UI uses encrypted download and can still review old JSON',async()=>{
  await restore(result.data);assert.equal(nodes.data,undefined);await form.onsubmit({preventDefault(){}});assert.equal(nodes.data.records.length,1);
  await restore(JSON.stringify(sample));assert.equal(nodes.data.records.length,2);
 });
-test('commute requests use HTTPS, refuse redirects and never retry over HTTP',async()=>{
+test('paused backend sends no station or key to a provider',async()=>{
  const src=require('node:module').stripTypeScriptTypes(read('supabase/functions/commute-arrivals/index.ts'));
  let handler;const calls=[];
  vm.runInNewContext(src,{Response,AbortSignal,Deno:{serve:f=>handler=f,env:{get:k=>k==='SUPABASE_URL'?'https://example.invalid':'test'}},fetch:async(url,opts)=>{
@@ -83,7 +83,7 @@ test('commute requests use HTTPS, refuse redirects and never retry over HTTP',as
   calls.push([new URL(url).origin,opts.redirect]);throw Error('offline');
  }});
  const response=await handler(new Request('https://example.invalid',{method:'POST',headers:{origin:'https://python01-creator.github.io',authorization:'Bearer test'},body:JSON.stringify({station:'테스트역'})}));
- assert.equal(response.status,502);assert.deepEqual(calls,[['https://swopenapi.seoul.go.kr','error']])
+ assert.equal(response.status,200);assert.equal((await response.json()).code,'paused');assert.deepEqual(calls,[]);assert.ok(!src.includes('SEOUL_SUBWAY_API_KEY'))
 });
 test('cache and entry point include the same privacy release',()=>{
  for(const name of ['device-diary','home-backup','room-core','diary-durable','commute']){
