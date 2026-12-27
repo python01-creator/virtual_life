@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   webkit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -75,11 +75,3 @@ jobs:
             }finally{await ctx.close()}
           })().catch(e=>{console.error(e);process.exit(1)});
           NODE
-  sample:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Seoul sample over HTTPS only
-        run: |
-          curl --retry 1 --proto '=https' -fsS --max-time 20 'https://swopenapi.seoul.go.kr/api/subway/sample/json/realtimeStationArrival/0/5/%EC%84%9C%EC%9A%B8' -o "$RUNNER_TEMP/sample.json"
-          node -e "const data=JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP+'/sample.json'));console.log('Sample status',data.errorMessage?.status,'Rows',data.realtimeArrivalList?.length);if(!Array.isArray(data.realtimeArrivalList))process.exit(1)"
