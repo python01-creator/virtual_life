@@ -52,3 +52,15 @@ test('seat animation ends at the chair without invalid frame coordinates',()=>{
  assert.deepEqual(frames[0],[377,346]);assert.deepEqual(frames.at(-1),[372,324]);
  assert.ok(frames.every((p,i)=>!i||p[1]<frames[i-1][1]));
 });
+test('destination and cancellation between sitting and opening',()=>{
+ const c=setup();c.status=s=>c.message=s;c.click('.study-notebook-hit');
+ assert.match(c.message,/공부 노트 의자로 이동 중/);
+ const arrive=c.arrive;c.window.lifeRoomInteraction.cancel();arrive();
+ assert.equal(c.posture,'study-chair');c.window.lifeRoomInteraction.cancel();
+ assert.equal(c.posture,'stand');assert.equal(c.pending,null);assert.equal(c.opened,undefined);
+});
+test('reusing a manually occupied chair does not walk a second time',()=>{
+ const c=setup();c.window.lifeUseDesk('study');c.finish();
+ c.click('.past-story-album');assert.equal(c.route.length,0);c.finish();
+ assert.equal(c.opened,'study-chair');c.finishDeskAction();assert.equal(c.posture,'stand');
+});
