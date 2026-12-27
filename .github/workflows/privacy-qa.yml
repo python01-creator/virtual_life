@@ -1,0 +1,84 @@
+name: HQ privacy browser check
+on:
+  push:
+    branches: [codex/verify-privacy-7]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright-core@1.55.1
+      - name: Check persistent storage and mobile backup with synthetic data
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/qa/node_modules"
+          node <<'NODE'
+          const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require('node:assert/strict');
+          const path=process.env.RUNNER_TEMP+'/hq-test-profile';
+          const origin='http://127.0.0.1:8088/';
+          const key='life-private-v1:test:home:diary-draft-2026-12-27:qa';
+          async function start(){
+            const ctx=await chromium.launchPersistentContext(path,{channel:'chrome',headless:true,viewport:{width:375,height:812},isMobile:true,hasTouch:true,acceptDownloads:true});
+            const page=ctx.pages()[0]||await ctx.newPage();
+            await page.route('**/*',r=>r.request().url()===origin?r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width"><dialog></dialog>'}):r.abort());
+            await page.goto(origin);
+            await page.addScriptTag({path:'features/device-diary.js'});
+            return {ctx,page};
+          }
+          (async()=>{
+            let {ctx,page}=await start();
+            await page.evaluate(async k=>{
+              localStorage.setItem(k,JSON.stringify({events:'test-only-legacy'}));
+              const v=await HQDeviceDiary.create('test',localStorage);
+              if(JSON.parse(v.getItem(k)).events!=='test-only-legacy'||!localStorage.getItem(k).startsWith('hq-device-v1:'))throw Error('migration');
+              await v.setItem(k,JSON.stringify({events:'가상 일기'}));
+              if(localStorage.getItem(k).includes('가상 일기'))throw Error('plaintext');
+            },key);
+            await ctx.close();
+            console.log('Legacy migration and encrypted write passed');
+            ({ctx,page}=await start());
+            try{
+              const value=await page.evaluate(async k=>JSON.parse((await HQDeviceDiary.create('test',localStorage)).getItem(k)).events,key);
+              assert.equal(value,'가상 일기');
+              console.log('Chrome restart and IndexedDB key recovery passed');
+              await page.addScriptTag({content:fs.readFileSync('features/diary-durable.js','utf8').split('/* DIARY_DURABLE_UI_V1 */')[0]});
+              await page.addScriptTag({path:'features/home-backup.js'});
+              await page.evaluate(()=>{
+                const dialog=document.querySelector('dialog');
+                Object.assign(window,{lifeDialog:dialog,lifeCloud:{userId:'test'},lifeHome:{id:'home',name:'QA'},roomPrefs:{},state:{},lifeDate:()=> 'qa',
+                  lifeShow:html=>{dialog.innerHTML=html;if(!dialog.open)dialog.showModal()},
+                  lifeAll:async()=>[{home:'home',body:'가상 일기'},{home:'home',body:'휴지통',deleted:true}],
+                  lifeValidateImport:d=>d.records,
+                  lifeDownload:(name,data,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()}});
+                HQHomeBackup.exportHome();
+              });
+              const pass='synthetic-only-for-qa';
+              await page.locator('[name=pass]').fill(pass);
+              await page.locator('[name=again]').fill(pass);
+              const wait=page.waitForEvent('download',{timeout:10000});
+              await page.locator('button').tap();
+              const download=await wait;
+              assert.match(download.suggestedFilename(),/\.hqhome$/);
+              const raw=fs.readFileSync(await download.path(),'utf8');
+              assert(!raw.includes('가상 일기'));
+              await page.evaluate(data=>HQHomeBackup.unlock(JSON.parse(data),result=>window.restored=result),raw);
+              await page.locator('[name=pass]').fill(pass);
+              await page.locator('button').tap();
+              await page.waitForFunction(()=>window.restored);
+              assert.deepEqual(await page.evaluate(()=>restored.records),[{home:'home',body:'가상 일기'}]);
+              console.log('Mobile viewport backup download, unlock and trash exclusion passed');
+            }finally{await ctx.close()}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Seoul sample over HTTPS only
+        run: |
+          curl --proto '=https' -fsS --max-time 20 'https://swopenapi.seoul.go.kr/api/subway/sample/json/realtimeStationArrival/0/5/%EC%84%9C%EC%9A%B8' -o "$RUNNER_TEMP/sample.json"
+          node -e "const data=JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP+'/sample.json'));console.log('Sample status',data.errorMessage?.status,'Rows',data.realtimeArrivalList?.length);if(!Array.isArray(data.realtimeArrivalList))process.exit(1)"
