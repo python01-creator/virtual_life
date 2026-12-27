@@ -10,6 +10,8 @@
  const active=()=>document.getElementById('commute-panel')&&document.getElementById('life-dialog')?.open;
  const results=()=>document.getElementById('commute-results');
  const arrivalMessages={
+  connection_failed:'실시간 도착정보에 연결하지 못했어요. 카카오맵에서 경로를 확인해 주세요.',
+  provider_unavailable:'실시간 도착정보에 연결하지 못했어요. 카카오맵에서 경로를 확인해 주세요.',
   function_missing:'실시간 도착정보 서버가 아직 연결되지 않았어요. 카카오맵에서 경로를 확인할 수 있어요.',
   not_configured:'서울시 지하철 도착정보 연결 설정이 필요해요. 카카오맵에서 경로를 확인할 수 있어요.',
   unauthorized:'로그인 상태를 확인한 뒤 다시 시도해 주세요.',
