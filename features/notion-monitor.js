@@ -1,12 +1,15 @@
 /* NOTION_MONITOR_HIT_V1 */
 (async()=>{if(window.lifeCloud){try{await window.lifeCloud.ready;await window.lifeAppReady;}catch{return;}}const b=document.createElement('button');b.className='notion-monitor-hit';b.setAttribute('aria-label','모니터 · Notion 허브');b.title='Notion 허브';b.style.cssText='position:absolute;left:70.3%;top:40.15%;width:7.92%;height:10.15%;background:transparent;border:0;cursor:pointer;z-index:2';let running=false;
- function backupView(area){
-  area.innerHTML='<p>현재 집에 저장한 일기 본문과 첨부 사진을 Notion 일기장에 날짜별로 보관해요. 같은 날짜의 글은 그대로 두고 HQ 기록만 추가하거나 갱신해요. 임시 저장한 글은 제외돼요.</p><button type="button" class="primary">일기 백업하기</button><p role="status" aria-live="polite"></p><ul></ul>';
+ function backupView(area,panel){
+  area.innerHTML='<p>현재 집에 저장한 일기 본문과 첨부 사진을 Notion 일기장에 날짜별로 보관해요. 같은 날짜의 글은 그대로 두고 바뀐 일기는 수정본으로 추가해요. 창을 닫으면 진행 중인 한 건까지만 처리해요.</p><button type="button" class="primary">일기 백업하기</button><p role="status" aria-live="polite"></p><ul></ul>';
   const start=area.querySelector('button'),state=area.querySelector('[role=status]'),errors=area.querySelector('ul');
-  const messages={setup:'서버에서 Notion 연결 설정을 완료해 주세요.',forbidden:'백업이 연결된 HQ 계정으로 로그인해 주세요.',access:'Notion 일기장 연결과 권한을 확인해 주세요.',ambiguous:'날짜가 중복되거나 시간이 포함된 페이지예요.',conflict:'Notion에서 수정한 HQ 글을 보존했어요.',date:'일기 날짜를 확인해 주세요.',too_long:'본문이 너무 길어요.',photo:'첨부 사진을 확인해 주세요.',changed:'원본이 바뀌었어요. 다시 백업해 주세요.',busy:'Notion이 바빠요. 잠시 뒤 다시 시도해 주세요.'};
+  const messages={locked:'다른 백업이 진행 중이에요. 잠시 뒤 다시 시도해 주세요.',unconfirmed:'이전에 만든 페이지를 확인할 수 없어 중복 생성을 막았어요. Notion 날짜와 휴지통을 확인해 주세요.',setup:'서버에서 Notion 연결 설정을 완료해 주세요.',forbidden:'백업이 연결된 HQ 계정으로 로그인해 주세요.',access:'Notion 일기장 연결과 권한을 확인해 주세요.',ambiguous:'날짜가 중복되거나 시간이 포함된 페이지예요.',conflict:'Notion에서 수정한 HQ 글을 보존했어요.',date:'일기 날짜를 확인해 주세요.',too_long:'본문이 너무 길어요.',photo:'첨부 사진을 확인해 주세요.',changed:'원본이 바뀌었어요. 다시 백업해 주세요.',busy:'Notion이 바빠요. 잠시 뒤 다시 시도해 주세요.'};
   start.onclick=async()=>{
    if(running){state.textContent='이미 백업 중이에요.';return}
    running=true;start.disabled=true;errors.replaceChildren();state.textContent='저장된 일기를 확인하고 있어요…';
+   let stopped=false;
+   const stop=()=>{stopped=true};
+   panel.addEventListener('close',stop,{once:true});
    const home=lifeHome.id,user=window.lifeCloud.userId;
    let saved=0,same=0,failed=0,total=0;
    const summary=()=>[saved+'건 저장',same+'건 동일',failed+'건 확인 필요',(total-saved-same-failed)+'건 남음'].join(' · ');
@@ -14,7 +17,7 @@
     const rows=(await window.lifeCloud.listRecords()).filter(r=>r?.home===home&&r.kind==='diary'&&!r.deleted).sort((a,b)=>String(b.when).localeCompare(String(a.when)));
     total=rows.length;
     for(const row of rows){
-     if(!start.isConnected||lifeHome.id!==home||window.lifeCloud.userId!==user)break;
+     if(stopped||!panel.open||!start.isConnected||lifeHome.id!==home||window.lifeCloud.userId!==user)break;
      state.textContent='백업 중 · '+summary();
      const code=await window.lifeCloud.backupDiary(row);
      if(code==='saved')saved++;
@@ -29,7 +32,7 @@
     }
     state.textContent=total?summary():'백업할 일기가 없어요.';
    }catch{state.textContent='백업이 중단됐어요. '+summary()}
-   finally{start.disabled=false;running=false}
+   finally{panel.removeEventListener('close',stop);start.disabled=false;running=false}
   };
  }
  function hub(){
@@ -39,7 +42,7 @@
  content.querySelectorAll('[data-hub-tab]').forEach(tab=>tab.onclick=async()=>{
   content.querySelectorAll('[data-hub-tab]').forEach(t=>t.setAttribute('aria-pressed',String(t===tab)));
   const kind=tab.dataset.hubTab;
-  if(kind==='backup')return backupView(area);
+  if(kind==='backup')return backupView(area,panel);
   if(kind==='work'){
    const work=document.querySelector('#workday-status-button');
    if(window.lifeWorkday?.open){panel.close();window.lifeWorkday.open();}
