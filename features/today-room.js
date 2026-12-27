@@ -151,7 +151,15 @@
  window.lifeSimpleToday={render:renderThree,open:simpleToday};renderTasks=renderThree;const panelBase=openPanel;openPanel=function(k){if(k==='today')return simpleToday();return panelBase(k);};document.querySelectorAll('.quick [data-open]').forEach(b=>b.onclick=e=>{e.preventDefault();openPanel(b.dataset.open);});renderThree();
  const board=document.createElement('button');board.className='today-board-hit';board.setAttribute('aria-label','TODAY 보드 · 세 가지 할 일');board.title='TODAY · 오늘 할 일 3개';board.onclick=simpleToday;wrap.append(board);
  let furnitureMotion;
- function cancel(){clearTimeout(furnitureMotion);furnitureMotion=null;route=[];arrive=null;target=null;select(null);status('');}
+ let pendingSeat=null,actionSeat=null;
+ function cancel(){
+  if(pendingSeat){
+   const seated=pendingSeat;
+   pendingSeat=null;
+   actionSeat=null;
+   if(seated())standUp();
+  }
+  clearTimeout(furnitureMotion);furnitureMotion=null;route=[];arrive=null;target=null;select(null);status('');}
  const step=16,cols=50,point=i=>({x:82+(i%cols)*step,y:195+Math.floor(i/cols)*step});
  function walkTo(x,y,fn,acceptGoal){const bottom=roomWalkBottom(),rows=Math.floor((bottom-195)/step)+1;cancel();if(posture!=='stand')standUp();keys.clear();let start=-1,goal=-1,sd=Infinity,gd=Infinity;const valid=[];for(let i=0;i<cols*rows;i++){const p=point(i);if(p.x>870||p.y>bottom||blocked(p.x,p.y)){valid[i]=false;continue;}valid[i]=true;const a=Math.hypot(p.x-player.x,p.y-player.y),b=Math.hypot(p.x-x,p.y-y);if(a<sd){sd=a;start=i;}if(b<gd){gd=b;goal=i;}}if(start<0||goal<0){toast('갈 수 있는 바닥을 눌러 주세요.');return;}const queue=[start],prev=new Map([[start,-1]]);for(let n=0;n<queue.length;n++){const i=queue[n],c=i%cols;for(const j of [c>0?i-1:-1,c<cols-1?i+1:-1,i-cols,i+cols])if(j>=0&&j<cols*rows&&valid[j]&&!prev.has(j)){prev.set(j,i);queue.push(j);}}const goals=acceptGoal?queue.filter(i=>{const p=point(i);return acceptGoal(p.x,p.y);}):queue;if(!goals.length)return false;goal=goals.reduce((best,i)=>{const p=point(i),b=point(best);return Math.hypot(p.x-x,p.y-y)<Math.hypot(b.x-x,b.y-y)?i:best;},goals[0]);/* Open from the nearest reachable floor tile, including wall objects behind desks. */const path=[];for(let i=goal;i!==start;i=prev.get(i))path.unshift(point(i));route=path;arrive=fn||null;target=point(goal);if(!path.length){const cb=arrive;cancel();cb?.();}canvas.focus({preventScroll:true});return true;}
 
@@ -173,15 +181,20 @@
   clearTimeout(furnitureMotion);
   furnitureMotion=setTimeout(()=>{
    furnitureMotion=null;
+   const valid=!pendingSeat||pendingSeat();
+   pendingSeat=null;
    window.lifeKitchenAction=null;
+   if(!valid)return;
    if(lifePage==='room'&&!roomEditing&&!document.querySelector('dialog[open]'))action();
   },260);
  }
  window.lifeFurnitureMotion=useFurniture;
- let actionSeat=null;
+
  function afterSeat(action,seated){
   actionSeat=seated;
+  pendingSeat=seated;
   action();
+  if(!furnitureMotion)pendingSeat=null;
  }
  function finishDeskAction(){
   if(!actionSeat||window.lifeStudyFocusActive||document.querySelector('dialog[open]'))return;
@@ -210,7 +223,7 @@
   }
   const ok=walkTo(o.x+o.w/2,Math.min(roomWalkBottom(),o.y+o.h+28),()=>useFurniture(null,o.id,()=>o.id==='today'?window.lifeTodoOnly?.():openPanel(o.id)));if(ok&&route.length)status(o.label+'로 이동 중…');
  }
- window.lifeRoomInteraction={walkTo,cancel,afterSeat,activate,activateObject,activateFromKeyboard(button,event){
+ window.lifeRoomInteraction={walkTo,cancel,afterSeat,showDestination(label){if(route.length)status(label+" 의자로 이동 중…");},activate,activateObject,activateFromKeyboard(button,event){
   if(!button.matches(walkableFurniture)||typeof button.onclick!=='function')return false;
   activate(button,event);
   return true;
