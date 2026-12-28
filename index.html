@@ -68,7 +68,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 
 
-<script src="./features/object-navigation.js?v=focus-only-20261102"></script>
+<script src="./features/object-navigation.js?v=living-v314"></script>
 <script src="./features/todo-furniture.js?v=note-size-20261021"></script><script src="./features/character-controls.js?v=compact-switch-v303"></script>
 <script src="./features/avatar-radial.js?v=mobile-v313"></script>
 <script src="./features/popup-layout.js?v=20261019"></script>
@@ -78,8 +78,8 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 <script src="./features/walk-ui.js?v=20261019"></script>
 <script src="./features/family-albums.js?v=portrait-floor-v170"></script>
 
-<script src="./features/plant-art.js?v=garden-v304"></script>
-<script src="./features/plant.js?v=desk-v306"></script>
+<script src="./features/plant-art.js?v=living-v314"></script>
+<script src="./features/plant.js?v=living-v314"></script>
 
 
 
@@ -248,7 +248,7 @@ html.cover-screen-mode,html.cover-screen-mode body{height:100%;overflow:hidden!i
 <script src="./features/home-backup.js?v=privacy-v310"></script>
 <script src="./features/diary-durable.js?v=mobile-v313"></script>
 <script src="./features/journey-diary.js?v=screen-cleanup-20261023"></script>
-<script src="./features/room-motion.js?v=desk-v306"></script>
+<script src="./features/room-motion.js?v=living-v314"></script>
 <script src="./features/room-viewport.js?v=rhythm-v286"></script>
 <script src="./features/player-profile.js?v=profile-nameplate-v165"></script>
 <script src="./features/interior-catalog.js?v=desk-v306"></script>
@@ -263,7 +263,7 @@ html.cover-screen-mode,html.cover-screen-mode body{height:100%;overflow:hidden!i
 <script src="./features/language-study.js?v=language-study-v259"></script>
 <script src="./features/radio-player.js?v=language-study-v259"></script>
 <link rel="stylesheet" href="./features/room-mood.css?v=soft-light-dock-v296">
-<script src="./features/room-mood.js?v=soft-light-dock-v296"></script>
+<script src="./features/room-mood.js?v=living-v314"></script>
 <link rel="stylesheet" href="./features/polish.css?v=furniture-hints-v299">
 <link rel="stylesheet" href="./features/living.css?v=mongle-care-v298">
 <script src="./features/living.js?v=mongle-care-v298"></script>
@@ -373,4 +373,25 @@ html:not(.cover-screen-mode) body>main{
  },{once:true});
 })();
 </script>
+<style>
+#life-dialog .flora-card{border-bottom:1px solid #83745242;padding:6px 0}
+.flora-card summary{display:flex;gap:12px;align-items:center;cursor:pointer}
+.flora-card summary:after{content:'＋';margin-left:auto}
+.flora-card[open] summary:after{content:'−'}
+.flora-card summary svg{width:64px;height:70px}
+.flora-card small,.today-cells b{display:block;margin-top:4px;overflow-wrap:anywhere}
+.flora-stages{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;word-break:keep-all}
+.flora-stages svg{width:100%;height:auto}
+.memory-volumes{display:flex;overflow-x:auto;gap:6px;padding:12px 6px 0;border-bottom:9px solid #a97c53;box-shadow:0 5px 6px #62402020;margin-bottom:20px}
+#life-dialog .memory-volumes button{display:grid;flex:0 0 82px;height:128px;align-content:space-around;background:linear-gradient(90deg,#0002 5px,#fff2 6px,transparent 10px),var(--book);color:#fff9e2;border-radius:4px 9px 2px 2px;padding:9px 7px 9px 13px;border:0}
+.memory-volumes b{border-block:1px solid #f0d593;padding:8px 0;font-size:19px}
+.memory-volumes button[aria-pressed=true]{transform:translateY(-6px);box-shadow:0 5px 0 #d2ad75}
+#volume-pages button{width:100%;text-align:left;margin-bottom:6px;overflow-wrap:anywhere}
+.today-cells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
+.today-cells>div{background:#8299741c;padding:15px;border-radius:14px}
+.today-cells b{font-size:18px}
+.room-viewport[data-light]:not(.lamp-off)::after{opacity:var(--sun-strength,1);transition:opacity 2s linear}
+.room-wrap.focus-on .room-viewport[data-light]::after{opacity:1}
+@media(prefers-reduced-motion:reduce){.room-viewport[data-light]::after{transition:none!important}}
+</style>
 </body></html>
