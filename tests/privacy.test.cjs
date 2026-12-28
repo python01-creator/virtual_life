@@ -87,6 +87,22 @@ test('paused backend sends no station or key to a provider',async()=>{
 });
 test('cache and entry point include the same privacy release',()=>{
  for(const name of ['device-diary','home-backup','room-core','diary-durable','commute']){
-  for(const path of ['sw.js','index.html'])assert.ok(read(path).includes('features/'+name+'.js?v=privacy-v310'));
+  for(const path of ['sw.js','index.html'])assert.ok(read(path).includes('features/'+name+'.js?v='+(name==='room-core'?'diary-v312':'privacy-v310')));
+ }
+});
+
+test('today diary opens for new and existing entries without a legacy draft',()=>{
+ const src=read('features/room-core.js');
+ const editor=src.slice(src.indexOf('function diaryForm('),src.indexOf('function diaryRead('));
+ for(const record of [null,{title:'Saved',diary:{events:'Example'}}]){
+  const form={};let html;
+  const box={clearTimeout,diaryDraftTimer:null,diaryFind:()=>record,lifeText:v=>v||'',
+   diaryMoods:{},sessionStorage:{getItem:()=>null},lifeKey:k=>k,lifeShow:v=>html=v,
+   $:id=>id==='#diary-form'?form:{},diaryKeepDraft:()=>{}};
+  vm.runInNewContext(editor+"\ndiaryForm('2026-12-28')",box);
+  assert.match(html,/id="diary-form"/);
+  assert.match(html,/value="2026-12-28"/);
+  assert.equal(typeof form.onsubmit,'function');
+  if(record)assert.match(html,/>Example<\/textarea>/);
  }
 });
