@@ -87,7 +87,7 @@ test('paused backend sends no station or key to a provider',async()=>{
 });
 test('cache and entry point include the same privacy release',()=>{
  for(const name of ['device-diary','home-backup','room-core','diary-durable','commute']){
-  for(const path of ['sw.js','index.html'])assert.ok(read(path).includes('features/'+name+'.js?v='+(name==='room-core'?'diary-v312':'privacy-v310')));
+  for(const path of ['sw.js','index.html'])assert.ok(read(path).includes('features/'+name+'.js?v='+(name==='diary-durable'?'mobile-v313':name==='room-core'?'diary-v312':'privacy-v310')));
  }
 });
 
@@ -105,4 +105,44 @@ test('today diary opens for new and existing entries without a legacy draft',()=
   assert.equal(typeof form.onsubmit,'function');
   if(record)assert.match(html,/>Example<\/textarea>/);
  }
+});
+
+test('reconnect retries dirty diaries only, preserving conflicts',async()=>{
+ const calls=[];
+ const sessions=[[true,false],[false,false],[true,true],[true,false]].map(([dirty,blocked],i)=>({
+  retries:3,sync:{dirty,blocked,flush:async()=>calls.push(i)}
+ }));
+ await core.exports.reconnect(sessions);
+ assert.deepEqual(calls,[0,3]);
+ assert.deepEqual(sessions.map(s=>s.retries),[0,3,3,0]);
+});
+test('mobile assets match offline manifest',()=>{
+ for(const name of ['avatar-radial','diary-durable','today-room','work-time'])
+  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v=mobile-v313'));
+});
+
+test('mobile diary editor saves privately through the session and updates the same entry',async()=>{
+ const source=read('features/diary-durable.js');
+ const part=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
+ const node=()=>({classList:{add(){},toggle(){}},prepend(){},append(){},closest:()=>node()});
+ const fields=['title','events','thoughts','gratitude','tomorrow'];
+ const elements=Object.fromEntries(fields.map(k=>[k,{value:''}]));
+ const nodes={},form={elements,querySelector:k=>nodes[k]??=node(),querySelectorAll:()=>[],append(){}};
+ const records=[],writes=[];
+ const box={Core:core.exports,clearTimeout,setTimeout,crypto,lifeRecords:records,lifeHome:{id:'test'},
+  lifeDialog:{},diaryForm(){},diaryFind:()=>records[0],diaryBody:d=>d.events,lifeKey:k=>k,
+  owner:()=>true,loading:false,active:null,timer:null,tab:'test',sessions:new Set(),user:'test',ready:Promise.resolve(),
+  vault:{keys:()=>[],setItem(){},getItem(){},removeItem(){}},navigator:{onLine:true},
+  document:{querySelector:()=>form,createElement:node},
+  window:{lifeCloud:{saveDiary:async (r,base)=>{writes.push({r,base});return r}}},
+  FormData:class {constructor(){return fields.map(k=>[k,elements[k].value])}}};
+ vm.runInNewContext(part('const draftPrefix=', 'function addRecap(')+part('const originalForm=diaryForm;', 'diaryKeepDraft=function'),box);
+ box.diaryForm('2026-12-28');
+ for(const value of ['first','updated']){
+  elements.events.value=value;form.oninput();clearTimeout(box.timer);
+  await form.onsubmit({preventDefault(){}});
+  assert.match(nodes['#diary-save-state'].textContent,/서버 저장 완료/);
+ }
+ assert.equal(records.length,1);assert.equal(records[0].share,false);
+ assert.equal(records[0].diary.events,'updated');assert.equal(writes[1].base,writes[0].r);
 });
