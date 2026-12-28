@@ -8,3 +8,14 @@ test('overnight record is split across days and weeks without double counting',(
 test('invalid spans are zero; invalid lunch falls back to default; limit uses custom lunch',()=>{assert.equal(C.effective(NaN,Date.now()),0);assert.equal(C.effective(10,5),0);assert.equal(C.effective(t('2026-11-09T09:00'),t('2026-11-09T18:00'),{'2026-11-09':{start:900,end:800}}),8*h);const end=C.finishAt(t('2026-11-09T12:00'),2*h,t('2026-11-09T18:00'),{'2026-11-09':{start:750,end:795}});assert.equal(end,t('2026-11-09T14:45'));});
 test('holidays credit weekdays without consuming or duplicating leave, honoring custom hours',()=>{const holidays={'2026-11-09':{type:'holiday',hours:8},'2026-11-10':{type:'anniversary',hours:4},'2026-11-14':{type:'holiday',hours:8}};const leaves={'2026-11-09':1,'2026-11-11':.25};assert.equal(C.holidayCredit(holidays,leaves,t('2026-11-09T00:00'),t('2026-11-16T00:00')),14*h);assert.equal(C.leaveTotal(leaves,'2026-01-01','2027-01-01'),1.25);assert.equal(C.holidayCredit(holidays,leaves,t('2026-11-09T00:00'),t('2026-11-10T00:00')),8*h);});
 test('invalid or zero holiday hours never add phantom credit; old leave-only data works',()=>{assert.equal(C.holidayCredit({'2026-11-09':{type:'holiday',hours:99}}, {},t('2026-11-09T00:00'),t('2026-11-10T00:00')),0);assert.equal(C.holidayCredit({}, {'2026-11-09':.5},t('2026-11-09T00:00'),t('2026-11-10T00:00')),4*h);assert.equal(C.holidayCredit({'2026-11-09':{type:'anniversary',hours:0}}, {},t('2026-11-09T00:00'),t('2026-11-10T00:00')),0);});
+
+test('special WFH skips only core hours on the selected shift',()=>{
+ const at=time=>t('2026-12-28T'+time);
+ assert.equal(C.cutoff(at('08:20'),'remote',false,true),at('22:00'));
+ assert.equal(C.policy(at('12:00'),'remote',false,true),'');
+ assert.ok(C.policy(at('22:01'),'remote',false,true));
+ assert.ok(C.policy(at('12:00'),'remote',true));
+ assert.equal(C.cutoff(at('08:20'),'remote'),at('11:00'));
+ const row={mode:'remote',special:true,start:at('08:20'),end:at('17:54'),stopAt:at('22:00')};
+ assert.equal(C.stats([row],null,at('18:00'),{}).weekRemote,514*60000);
+});
