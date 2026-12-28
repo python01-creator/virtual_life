@@ -59,7 +59,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 <script src="./features/legacy-core.js?v=portrait-floor-v170"></script>
 <script src="./features/room-places.js?v=weekend-rest-guard-20261101"></script>
-<script src="./features/work-time.js?v=desk-v306"></script>
+<script src="./features/work-time.js?v=mobile-v313"></script>
 
 <script src="./features/navigation.js?v=stable-boot-20261024"></script>
 <script src="./features/wall-switch.js?v=20261019"></script>
@@ -70,11 +70,11 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 <script src="./features/object-navigation.js?v=focus-only-20261102"></script>
 <script src="./features/todo-furniture.js?v=note-size-20261021"></script><script src="./features/character-controls.js?v=compact-switch-v303"></script>
-<script src="./features/avatar-radial.js?v=motion-v280"></script>
+<script src="./features/avatar-radial.js?v=mobile-v313"></script>
 <script src="./features/popup-layout.js?v=20261019"></script>
 
 <script src="./features/dialog-dismiss.js?v=20261019"></script>
-<script src="./features/today-room.js?v=desk-v306"></script>
+<script src="./features/today-room.js?v=mobile-v313"></script>
 <script src="./features/walk-ui.js?v=20261019"></script>
 <script src="./features/family-albums.js?v=portrait-floor-v170"></script>
 
@@ -246,7 +246,7 @@ html.cover-screen-mode,html.cover-screen-mode body{height:100%;overflow:hidden!i
 </style>
 <script src="./features/device-diary.js?v=privacy-v310"></script>
 <script src="./features/home-backup.js?v=privacy-v310"></script>
-<script src="./features/diary-durable.js?v=privacy-v310"></script>
+<script src="./features/diary-durable.js?v=mobile-v313"></script>
 <script src="./features/journey-diary.js?v=screen-cleanup-20261023"></script>
 <script src="./features/room-motion.js?v=desk-v306"></script>
 <script src="./features/room-viewport.js?v=rhythm-v286"></script>
@@ -321,4 +321,56 @@ html:not(.cover-screen-mode) body>main{
   }
 }
 </style>
+<style>
+#life-dialog #diary-form .hq-save-bar{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;background:var(--paper,#fffdf5);padding:10px;border-radius:14px;box-shadow:0 -3px 14px #43332212}
+#diary-form #diary-save-state{flex:1 0 100%;margin:0;font-size:13px;line-height:1.4;color:#32543d}
+#diary-form #diary-save-state.error{color:#992d18}
+@media(max-width:760px),(max-height:520px){
+ #life-dialog[open]:has(#diary-form){position:fixed!important;inset:var(--hq-top,0px) 0 auto!important;margin:0!important;box-sizing:border-box;width:100%!important;max-width:100%!important;height:var(--hq-height,100dvh)!important;max-height:var(--hq-height,100dvh)!important;overflow-y:auto!important;overscroll-behavior:contain;border-radius:0!important;padding:calc(16px + env(safe-area-inset-top)) 16px 0!important;scroll-padding:54px 0 150px}
+ #life-dialog:has(#diary-form) #life-content{overflow:visible!important;max-height:none!important}
+ #life-dialog:has(#diary-form)>.close{position:sticky!important;float:right;top:0!important;z-index:5;min-width:44px;min-height:44px}
+ #life-dialog #diary-form :is(input,textarea){font-size:16px!important;max-width:100%;box-sizing:border-box}
+ #life-dialog #diary-form textarea{min-height:120px}
+ #life-dialog #diary-form .hq-save-bar{position:sticky;bottom:0;z-index:4;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+ #diary-form .hq-save-bar button{flex:1;min-height:44px}
+}
+@media(max-height:390px){#life-dialog #diary-form .hq-save-bar{position:static}}
+</style>
+<script>
+(()=>{
+ const view=window.visualViewport;
+ function fit(){
+  const shell=document.documentElement.style;
+  shell.setProperty('--hq-height',view.height+'px');
+  shell.setProperty('--hq-top',view.offsetTop+'px');
+ }
+ if(view){
+  fit();view.addEventListener('scroll',fit);
+  view.addEventListener('resize',()=>{
+   fit();
+   const input=document.activeElement;
+   if(input?.matches('#diary-form textarea,#diary-form input:not([type=radio])'))
+    requestAnimationFrame(()=>{if(input===document.activeElement)input.scrollIntoView({block:'nearest'})});
+  });
+ }
+ let origin;
+ document.addEventListener('click',e=>{
+  if(e.target.closest('dialog')||document.querySelector('dialog[open]'))return;
+  origin={x:scrollX,y:scrollY,page:typeof lifePage==='string'?lifePage:null};
+ },true);
+ document.addEventListener('close',e=>{
+  if(!origin||!e.target.matches('#life-dialog,#workday-dialog,#panel')||document.querySelector('dialog[open]'))return;
+  const pos=origin;origin=null;
+  if(!pos.page||typeof lifePage==='undefined'||lifePage!==pos.page)return;
+  requestAnimationFrame(()=>{if(!document.querySelector('dialog[open]'))window.scrollTo(pos.x,pos.y)});
+ },true);
+ const worker=navigator.serviceWorker;
+ if(worker?.controller)worker.addEventListener('controllerchange',()=>{
+  const note=document.createElement('div');note.role='status';
+  note.textContent='HQ 업데이트 완료 · 작성 중인 내용을 저장한 뒤 다시 열어 주세요.';
+  note.style.cssText='position:fixed;bottom:16px;left:5%;width:90%;box-sizing:border-box;background:#253f34;color:white;padding:14px;border-radius:12px;z-index:9999;pointer-events:none';
+  document.body.append(note);setTimeout(()=>note.remove(),9000);
+ },{once:true});
+})();
+</script>
 </body></html>

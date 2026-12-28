@@ -25,7 +25,12 @@
  async function derive(password,salt){const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
  async function seal(data,password,format='hq-encrypted-diary'){if(password.length<12)throw Error('백업 암호는 12자 이상으로 정해 주세요.');const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await derive(password,salt),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(data)));return {format,version:1,kdf:'PBKDF2-SHA256-250000',cipher:'AES-256-GCM',salt:bytes64(salt),iv:bytes64(iv),data:bytes64(new Uint8Array(cipher))};}
  async function open(file,password,format='hq-encrypted-diary'){if(file?.format!==format||file.version!==1||file.kdf!=='PBKDF2-SHA256-250000'||file.cipher!=='AES-256-GCM'||typeof file.data!=='string'||file.data.length>45000000)throw Error('이 앱에서 만든 암호화 일기 백업을 골라 주세요.');const salt=un64(file.salt),iv=un64(file.iv);if(salt.length!==16||iv.length!==12)throw Error('백업 형식이 올바르지 않아요.');const key=await derive(password,salt),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,un64(file.data));const data=JSON.parse(new TextDecoder().decode(plain));if(data.format!==(format==='hq-encrypted-home'?'life-home-backup':'hq-diary-backup')||data.version!==1||!Array.isArray(data.records)||data.records.length>5000)throw Error('백업 내용을 읽을 수 없어요.');return data;}
- const api={create,seal,open};if(typeof module==='object'&&module.exports)module.exports=api;else root.DiaryDurableCore=api;
+ function reconnect(sessions){
+  return Promise.all([...sessions].filter(s=>s.sync.dirty&&!s.sync.blocked).map(s=>{
+   clearTimeout(s.retryTimer);s.retries=0;return s.sync.flush();
+  }));
+ }
+ const api={create,seal,open,reconnect};if(typeof module==='object'&&module.exports)module.exports=api;else root.DiaryDurableCore=api;
 })(typeof window==='object'?window:globalThis);
 
 /* DIARY_DURABLE_UI_V1 */
@@ -33,7 +38,7 @@
  'use strict';
  try{await window.lifeCloud.ready;await window.lifeAppReady;}catch{return;}
  const user=window.lifeCloud.userId;if(!user)return;
- const Core=window.DiaryDurableCore,esc=lifeText,sessions=new Set();let active=null,timer=null,retryTimer=null,retries=0,ended=false;
+ const Core=window.DiaryDurableCore,esc=lifeText,sessions=new Set();let active=null,timer=null,ended=false;
  let tab;try{tab=sessionStorage.getItem('hq-diary-tab');if(!tab){tab=crypto.randomUUID();sessionStorage.setItem('hq-diary-tab',tab);}}catch{tab=crypto.randomUUID();}
  const owner=()=>!ended&&window.lifeCloud.userId===user;
  let vault=null,loading=true;
@@ -50,7 +55,7 @@
  const readForm=f=>{const v=Object.fromEntries(new FormData(f));return {title:String(v.title||''),mood:String(v.mood||''),events:String(v.events||''),thoughts:String(v.thoughts||''),gratitude:String(v.gratitude||''),tomorrow:String(v.tomorrow||'')};};
  async function backup(record){await ready;if(!owner()||!vault)throw Error();const key=historyStore(record.when);let rows=[];try{rows=JSON.parse(vault.getItem(key))||[];}catch{}if(!rows.some(r=>r.updated===record.updated))rows.unshift(record);await vault.setItem(key,JSON.stringify(rows.slice(0,5)));}
  function savedDrafts(date){const rows=[];if(!owner())return rows;const prefix=date?lifeKey('diary-draft-'+date):draftPrefix();for(const key of vault?.keys()||[]){if(!key.startsWith(prefix))continue;try{const draft=JSON.parse(vault.getItem(key));if(draft&&typeof draft.events==='string')rows.push({key,draft});}catch{}}return rows.sort((a,b)=>(b.draft.__hqSync?.at||0)-(a.draft.__hqSync?.at||0));}
- function makeSession(date,form,draft,existing){const key=draftKey(date),meta=draft?.__hqSync,item={date,form,key,record:existing||null};
+ function makeSession(date,form,draft,existing){const key=draftKey(date),meta=draft?.__hqSync,item={date,form,key,retries:0,retryTimer:null,record:existing||null};
   item.sync=Core.create({base:meta&&Object.hasOwn(meta,'base')?meta.base:existing||null,
    persist(value,base){if(!owner())throw Error('로그인 확인이 필요해요.');return vault.setItem(key,JSON.stringify({...value,__hqSync:{at:Date.now(),base,date}}));},
    remove(){if(owner())return vault?.removeItem(key);},backup,
@@ -59,10 +64,16 @@
     if(base?.notion)record.notion={...base.notion,changed:true};if(window.StudyDiaryCore&&window.lifeStudy)record=window.StudyDiaryCore.merge(record,window.lifeStudy.get(date));
     record._diaryRevision=crypto.randomUUID();return window.lifeCloud.saveDiary(record,base);
    },
-   saved(record){if(!owner())return;item.record=record;const i=lifeRecords.findIndex(r=>r.id===record.id);if(i<0)lifeRecords.push(record);else lifeRecords[i]=record;retries=0;},
+   saved(record){if(!owner())return;item.record=record;const i=lifeRecords.findIndex(r=>r.id===record.id);if(i<0)lifeRecords.push(record);else lifeRecords[i]=record;clearTimeout(item.retryTimer);item.retries=0;},
    state(s){if(s.kind==='local')report(item,'기기 초안 암호화 완료 · 잠시 뒤 비공개 서버에 저장해요.');if(s.kind==='local-error')report(item,'기기 초안 저장 실패 · 창을 닫지 말고 서버 저장을 확인해 주세요.',true);if(s.kind==='saving')report(item,'비공개 서버에 저장 중…');if(s.kind==='saved')report(item,'✓ 서버 저장 완료 · '+new Date(s.at).toLocaleTimeString('ko-KR')+(s.backup?' · 기기 복구본 보관됨':' · 기기 복구본 저장 실패'));
     if(s.kind==='conflict'){report(item,'다른 창이나 기기에서 수정됐어요. 덮어쓰지 않았어요. 복구·백업에서 비교해 주세요.',true);return;}
-    if(s.kind==='error'){report(item,'서버 저장 실패 · 창을 닫지 마세요. 다시 시도할게요.',true);if(retries<3&&owner()){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{retries++;item.sync.flush();},Math.min(30000,2000*2**retries));}}
+    if(s.kind==='error'&&owner()){
+     clearTimeout(item.retryTimer);
+     if(navigator.onLine===false){report(item,'오프라인 · 연결되면 다시 저장해요. 창을 유지해 주세요.',true);return;}
+     if(item.retries>=3){report(item,'서버 저장 실패 · 창을 닫지 말고 저장을 다시 눌러 주세요.',true);return;}
+     report(item,'저장 재시도 중 ('+(item.retries+1)+'/3) · 창을 유지해 주세요.',true);
+     item.retryTimer=setTimeout(()=>{if(owner()){item.retries++;item.sync.flush();}},2000*2**item.retries);
+    }
    }
   });sessions.add(item);return item;
  }
@@ -133,17 +144,21 @@
   for(const r of form.querySelectorAll('[name=mood]'))r.checked=r.value===initial.mood;
   try{addRecap(form,date);}catch{/* Keep the editor available if the summary is unavailable. */}
   active=makeSession(date,form,draft,existing);const item=active;item.last=JSON.stringify(readForm(form));
-  const note=form.querySelector('.life-note');if(note)note.textContent=!vault?'기기 보호 기능이 중단되어 서버에만 저장해요. 저장 완료를 확인해 주세요.':'입력 후 약 1초 뒤 본인 계정의 서버에 자동 저장해요. 기기 초안은 암호화하지만 이 브라우저에서는 열 수 있어요. 서버 저장본은 별도 암호화되지 않아요.';
-  form.querySelector('#diary-save').textContent='지금 서버에 저장';form.querySelector('#diary-draft-save').textContent='글 파일로 보관';form.querySelector('#diary-draft-save').onclick=()=>confirm('일반 텍스트는 파일을 가진 사람이 읽을 수 있어요. 내려받을까요?')&&lifeDownload(date+'-미저장-일기.txt',diaryMarkdown({title:form.elements.title.value||date+'의 일기',when:date,body:diaryBody(readForm(form)),diary:readForm(form)}),'text/plain;charset=utf-8');
+  const note=form.querySelector('.life-note');if(note)note.textContent=!vault?'기기 보호 기능이 중단되어 서버에만 저장해요. 저장 완료를 확인해 주세요.':'1초 뒤 자동 저장 · 기기 초안은 암호화되며 이 브라우저에서 열 수 있어요. 서버 저장본은 별도 암호화되지 않아요.';
+  form.querySelector('#diary-save').textContent='지금 저장';form.querySelector('#diary-draft-save').textContent='파일로 보관';form.querySelector('#diary-draft-save').onclick=()=>confirm('일반 텍스트는 파일을 가진 사람이 읽을 수 있어요. 내려받을까요?')&&lifeDownload(date+'-미저장-일기.txt',diaryMarkdown({title:form.elements.title.value||date+'의 일기',when:date,body:diaryBody(readForm(form)),diary:readForm(form)}),'text/plain;charset=utf-8');
   const tools=document.createElement('div');tools.className='actions';const recovery=document.createElement('button');recovery.type='button';recovery.className='ghost';recovery.textContent='복구·암호화 백업';recovery.onclick=()=>{collect(item);item.sync.flush();showRecovery(date);};tools.append(recovery);form.append(tools);
+  const status=form.querySelector('#diary-save-state');
+  const bar=form.querySelector('#diary-save').closest('.actions');
+  bar.classList.add('hq-save-bar');bar.prepend(status);form.append(bar);
+  lifeDialog.scrollTop=0;
   form.oninput=()=>{collect(item);clearTimeout(timer);timer=setTimeout(()=>item.sync.flush(),1000);};form.onsubmit=async e=>{e.preventDefault();const ok=await flush(item);if(ok&&item.record){report(item,'✓ 서버 저장 완료 · 창을 닫아도 기록이 남아요.');if(form.elements.sendNotion?.checked)diaryTransfer(item.record);}};
   form.querySelector('#diary-date').onchange=e=>{const next=e.target.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(next))return;flush(item);diaryForm(next);};
   if(draft){item.sync.edit(readForm(form));report(item,'이 기기의 미저장 초안을 복구했어요. 서버 저장을 다시 시도해요.');timer=setTimeout(()=>item.sync.flush(),1000);}else report(item,drafts.length?'예전 기기 초안이 있어요. 복구·암호화 백업에서 내용을 확인할 수 있어요. 서버 내용을 자동으로 덮어쓰지 않아요.':existing?'서버에서 불러온 일기예요. 수정하면 자동 저장돼요.':'작성하면 기기 초안과 비공개 서버에 자동 저장해요.');
  };
  diaryKeepDraft=function(){if(active&&active.form.isConnected)collect(active);};
  lifeDialog.addEventListener('close',()=>{clearTimeout(timer);if(active?.form.isConnected)flush(active);});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});window.addEventListener('pagehide',()=>{collect();active?.sync.flush();});window.addEventListener('online',()=>{retries=0;for(const s of sessions)if(s.sync.dirty&&!s.sync.blocked)s.sync.flush();});
- document.addEventListener('life-session-ended',()=>{ended=true;vault?.close();clearTimeout(timer);clearTimeout(retryTimer);active=null;sessions.clear();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});window.addEventListener('pagehide',()=>{collect();active?.sync.flush();});window.addEventListener('online',()=>{if(owner())Core.reconnect(sessions);});
+ document.addEventListener('life-session-ended',()=>{ended=true;vault?.close();clearTimeout(timer);for(const item of sessions)clearTimeout(item.retryTimer);active=null;sessions.clear();});
  const renderBase=diaryRender;diaryRender=function(){renderBase();document.querySelectorAll('.diary-entry small').forEach(el=>{if(el.textContent==='기기에 저장됨')el.textContent='비공개 서버에 저장됨';});const top=document.querySelector('.life-heading');if(top){const b=document.createElement('button');b.className='ghost';b.textContent='복구·암호화 백업';b.onclick=()=>showRecovery(lifeDate());top.append(b);}};
  const readBase=diaryRead;diaryRead=function(id){readBase(id);const actions=document.querySelector('#life-content .actions');if(actions){const b=document.createElement('button');b.className='ghost';b.textContent='복구·암호화 백업';b.onclick=()=>showRecovery(lifeRecords.find(r=>r.id===id)?.when||lifeDate());actions.append(b);}};
  async function showRecovery(date){await ready;if(!owner())return;let history=[];try{history=JSON.parse(vault?.getItem(historyStore(date)))||[];}catch{}const drafts=savedDrafts();lifeShow('<div class="eyebrow">PRIVATE DIARY · RECOVERY</div><h2>일기 복구·백업</h2><p>기기 복구본은 서버 저장 성공 때 날짜별 최근 5개를 보관해요. 브라우저 데이터를 지우면 없어져요. '+(!vault?'현재 기기 저장을 사용할 수 없어요.':vault.hasErrors()?'일부 예전 저장본을 열지 못했어요. 기기 데이터를 지우지 마세요.':'이 브라우저에 암호화해 보관해요. 기기 잠금도 함께 사용해 주세요.')+'</p><h3>서버 전송 대기 초안</h3><div id="diary-recover-drafts"></div><h3>'+esc(date)+' · 기기 복구본</h3><div id="diary-recover-history"></div><div class="actions"><button class="primary" id="diary-encrypted-export">전체 일기 암호화 백업</button><button class="ghost" id="diary-encrypted-import">암호화 백업 열기</button><button class="ghost" id="diary-home-export">집 전체 암호화 백업</button><label class="field">집 백업 가져오기<input type="file" id="diary-home-import" accept=".hqhome,.json,application/json"></label><button class="ghost" id="diary-return">일기장으로</button></div><p>파일 다운로드는 버튼을 눌러야 시작돼요. 암호를 잊으면 복구할 수 없어요. 암호는 서버에 보내거나 이 앱에 저장하지 않아요. 기기 복구본만으로 다른 기기나 서버 장애에 대비할 수는 없으니 백업 파일도 보관해 주세요.</p>');
