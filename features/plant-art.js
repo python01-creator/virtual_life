@@ -2,7 +2,7 @@
 (()=>{
  'use strict';
  const cache=new Map(),motion=window.matchMedia?.('(prefers-reduced-motion: reduce)'),stage=xp=>Math.max(0,Math.min(14,Math.floor(Number(xp)||0)));
- function artwork(value=5,species=api.species){const level=stage(Number(value)||0);const kind=['berry','sunflower','jade'].includes(species)?species:'cream';
+ function artwork(value=5,species=api.species){const level=stage(Number(value)||0);const kind=['berry','sunflower','jade','lavender'].includes(species)?species:'cream';
  const key=kind+level;if(cache.has(key))return cache.get(key);const shapes=[];
  const path=(d,fill,stroke='',width=1)=>shapes.push({d,fill,stroke,width});
  const ellipse=(cx,cy,rx,ry,fill,angle=0,stroke='')=>shapes.push({cx,cy,rx,ry,fill,angle,stroke,width:1});
@@ -15,6 +15,21 @@
  path('M99 165Q117 162 141 165','none','#9c8a70',1);
  const botanicalStart=shapes.length;
  if(level===0){ellipse(120,159,9,4.5,'#b19a71',-18);path('M116 159L124 156','none','#e6d8b4',1.3);}
+ else if(kind==='lavender'){
+  const count=level>=12?5:level>=6?3:1;
+  for(let i=count-1;i>=0;i--){
+   const dx=[0,-24,24,-45,45][i],x=120+dx,y=160-Math.min(116,level*10.5)+Math.abs(dx)*.65;
+   path('M120 165 Q'+(116+dx*.7)+' '+((165+y)/2)+' '+x+' '+y,'none','#608569',2);
+   for(let j=0;j<Math.min(4,Math.ceil(level/3));j++){
+    const a=(j+1)/5;
+    for(const side of [-1,1])ellipse(120+dx*a+side*8,162-(162-y)*a-4,11,2.9,j%2?'#739c81':'#94b39a',side*-36);
+   }
+   if(level>=8)for(let n=0;n<Math.min(7,level-6);n++){
+    const open=level>=11&&n<level-8;
+    ellipse(x+(n%2?3:-3),y+12-n*4,open?4:3,5,open?(n%2?'#9772bc':'#ba9edc'):'#78699e',n%2?28:-28);
+   }
+  }
+ }
  else if(kind==='jade'){
   // Overlapping fleshy leaves grow from the outer rosette inward.
   for(let i=0;i<level+2;i++){
@@ -72,7 +87,7 @@
  }
  }
  for(const [index,item] of shapes.entries()){item.foliage=index>=botanicalStart;item.path=new Path2D();if(item.d)item.path=new Path2D(item.d);else item.path.ellipse(item.cx,item.cy,item.rx,item.ry,item.angle*Math.PI/180,0,Math.PI*2);}
- const art={shapes,svg:'<svg viewBox="0 0 240 260" role="img" aria-label="'+(kind!=='cream'?({berry:'딸기',jade:'다육이',sunflower:'해바라기'})[kind]+' 성장 '+level+'단계':level===0?'아이보리 화분 속 씨앗':level===14?'작은 크림색 꽃이 핀 식물':level>=12?'첫 꽃이 피어난 식물':level>=11?'꽃봉오리가 맺힌 식물':'둥근 잎이 자라는 식물')+'">'+'<g>'+shapes.map((item,index)=>(index===botanicalStart?'</g><g class="plant-botanical">':'')+(item.d?'<path d="'+item.d+'" fill="'+item.fill+'"'+(item.stroke?' stroke="'+item.stroke+'" stroke-width="'+item.width+'" stroke-linecap="round" stroke-linejoin="round"':'')+'/>':'<ellipse cx="'+item.cx+'" cy="'+item.cy+'" rx="'+item.rx+'" ry="'+item.ry+'" fill="'+item.fill+'"'+(item.angle?' transform="rotate('+item.angle+' '+item.cx+' '+item.cy+')"':'')+'/>')).join('')+'</g></svg>'};cache.set(key,art);return art;}
+ const art={shapes,svg:'<svg viewBox="0 0 240 260" role="img" aria-label="'+(kind!=='cream'?({lavender:'라벤더',berry:'딸기',jade:'다육이',sunflower:'해바라기'})[kind]+' 성장 '+level+'단계':level===0?'아이보리 화분 속 씨앗':level===14?'작은 크림색 꽃이 핀 식물':level>=12?'첫 꽃이 피어난 식물':level>=11?'꽃봉오리가 맺힌 식물':'둥근 잎이 자라는 식물')+'">'+'<g>'+shapes.map((item,index)=>(index===botanicalStart?'</g><g class="plant-botanical">':'')+(item.d?'<path d="'+item.d+'" fill="'+item.fill+'"'+(item.stroke?' stroke="'+item.stroke+'" stroke-width="'+item.width+'" stroke-linecap="round" stroke-linejoin="round"':'')+'/>':'<ellipse cx="'+item.cx+'" cy="'+item.cy+'" rx="'+item.rx+'" ry="'+item.ry+'" fill="'+item.fill+'"'+(item.angle?' transform="rotate('+item.angle+' '+item.cx+' '+item.cy+')"':'')+'/>')).join('')+'</g></svg>'};cache.set(key,art);return art;}
  const api={species:"cream",xp:5,collection:[],reaction:null,react(kind){api.reaction={kind,at:Date.now()};},svg:(xp,kind)=>artwork(xp??api.xp,kind).svg,draw(context,x,y,scale=1){const k=.42*scale;context.save();context.translate(x-120*k,y+27*scale-244*k);context.scale(k,k);const reaction=api.reaction,age=reaction?Date.now()-reaction.at:2000,reduce=motion?.matches;for(const item of artwork(api.xp).shapes){context.save();if(item.foliage&&age<1800&&!reduce){context.translate(120,165);context.rotate(Math.sin(age/1800*Math.PI*2)*.035*(1-age/1800));context.translate(-120,-165);}if(item.fill!=='none'){context.fillStyle=item.fill;context.fill(item.path);}if(item.stroke){context.strokeStyle=item.stroke;context.lineWidth=item.width;context.lineCap='round';context.stroke(item.path);}context.restore();}context.restore();}};
  window.lifePlantArt=api;
  window.addEventListener('life-growth-earned',event=>{api.xp=Math.max(0,Math.min(14,Number(event.detail?.garden?.xp)||0));});

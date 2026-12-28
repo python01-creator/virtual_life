@@ -37,9 +37,17 @@
    document.querySelector('#panel[open]')?.close();
  });
  update();
+ function daylight(hour){
+  const fade=x=>Math.min(1,Math.max(0,x));
+  if(hour<6||hour>=20)return ['night',fade(hour<6?(6-hour)*2:(hour-20)*2)];
+  if(hour<10)return ['morning',fade(Math.min((hour-6)*2,10-hour))];
+  if(hour<17)return ['day',0];
+  return ['sunset',fade(Math.min(hour-17,(20-hour)*2))];
+ }
  function light(){
-  const hour=new Date().getHours();
-  view.dataset.light=hour<6||hour>=20?'night':hour>=17?'sunset':hour<10?'morning':'day';
+  const now=new Date(),[period,strength]=daylight(now.getHours()+now.getMinutes()/60);
+  view.dataset.light=period;
+  view.style.setProperty('--sun-strength',String(strength));
   view.classList.toggle('lamp-off',night);
  }
  light();

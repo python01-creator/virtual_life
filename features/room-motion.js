@@ -257,17 +257,46 @@
  document.addEventListener('click',event=>{
   if(event.target.closest?.('.avatar-interaction')&&!reducedMotion.matches)greeting=performance.now();
  },true);
+ for(const event of ['pointerdown','keydown','visibilitychange'])document.addEventListener(event,()=>{idleStart=0;},true);
+ function quietActivity(elapsed){
+  if(elapsed<16000)return null;
+  const age=(elapsed-16000)%30000;
+  if(age>6200)return null;
+  const reading=Math.floor((elapsed-16000)/30000)%2===0;
+  return {reading,amount:Math.min(1,age/600,(6200-age)/600),age};
+ }
  function drawIdle(img,x,y,w,h,t){
   const elapsed=t-idleStart;
+  const activity=quietActivity(elapsed);
+  const calm=activity&&!wrap.closest('.room-wrap')?.dataset.activity&&!document.hidden&&!window.lifeStudyFocusActive&&!document.querySelector('dialog[open],.work-active,.room-wrap.focus-on,.avatar-radial:not([hidden])');
+  const read=calm&&activity.reading?activity.amount:0;
+  const stretch=calm&&!activity.reading?activity.amount:0;
   const breath=(1-Math.cos(elapsed*2*Math.PI/3850))/2;
   const look=Math.max(0,Math.sin(((elapsed%11200)-9000)*Math.PI/1850))*(elapsed%11200>9000?1:0);
   const progress=Math.max(0,Math.min(1,(t-greeting)/520));
   const hop=Math.sin(progress*Math.PI);
   ac.save();
   ac.translate(x,y-h*.075*hop);
-  ac.rotate(.046*look-.032*hop);
-  const height=h*(1+.016*breath+.02*hop);
+  ac.rotate(.046*look-.032*hop+stretch*.09*Math.sin(elapsed/1100)+read*.028);
+  const height=h*(1+.016*breath+.02*hop+.05*stretch-.018*read);
   ac.drawImage(img,-w/2,-height,w,height);
+  if(read){
+   ac.globalAlpha=read;
+   ac.translate(0,-h*(.23+.11*read));
+   ac.scale(w*.28,h*.127);
+   for(const side of [-1,1]){
+    ac.save();ac.scale(side,1);
+    ac.fillStyle='#426653';ac.fillRect(0,-.85,1.02,1.22);
+    ac.fillStyle='#fff3d7';ac.beginPath();ac.moveTo(0,-.71);
+    ac.quadraticCurveTo(.42,-1.08,.94,-.94);ac.lineTo(.94,.16);
+    ac.quadraticCurveTo(.4,.04,0,.28);ac.fill();
+    ac.fillStyle='#baab8d';
+    for(let j=0;j<3;j++)ac.fillRect(.19,-.61+j*.22,.58,.045);
+    ac.restore();
+   }
+   const turn=Math.cos(Math.min(1,Math.max(0,(activity.age-2800)/760))*Math.PI);
+   if(Math.abs(turn)<1){ac.fillStyle='#e1cda5';ac.fillRect(0,-.75,.88*turn,.97);}
+  }
   ac.restore();
  }
  function walkingPhase(x,y,time){
