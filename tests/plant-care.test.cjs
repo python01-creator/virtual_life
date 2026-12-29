@@ -91,7 +91,7 @@ test('daily overview combines local stats and work without rendering diary text'
 });
 test('all room release assets are included in the offline manifest',()=>{
  for(const path of ['index.html','sw.js'])for(const name of ['room-mood','object-navigation','plant-art','plant','room-motion'])
-  assert.ok(fs.readFileSync(path,'utf8').includes(name+'.js?v='+(name==='object-navigation'?'popup-v317':['room-mood','plant-art'].includes(name)?'living-v314':'window-v315')));
+  assert.ok(fs.readFileSync(path,'utf8').includes(name+'.js?v='+(['object-navigation','room-mood'].includes(name)?'comfort-v319':name==='plant-art'?'living-v314':'window-v315')));
 });
 test('extra pots have separate cooldowns, preferred care and growth limits',()=>{
  const tend=new Function(livingSection('plant','function tend(','async function greenhouse')+';return tend')();
@@ -128,4 +128,12 @@ test('greenhouse reloads newer pots on concurrent write',async()=>{
  const ctx={lifeHome:{id:'home'},window:{lifeCloud:cloud},lifeShow(){},document:{querySelector:k=>k==='#glasshouse'?box:back},open(){},svg:()=>'',profile:()=>['딸기'],plant:{xp:1},kinds:{berry:['딸기']}};
  await vm.runInNewContext(livingSection('plant','function tend(','function guide()')+';greenhouse()',ctx);
  await box.onclick({target:{closest:()=>pot}});assert.equal(reads,2);assert.match(box.innerHTML,/9\/14/);assert.match(box.innerHTML,/다른 기기/);
+});
+test('journal search scopes records and counts unmarked moods',()=>{
+ const {findDiary,moodTotals}=new Function(livingSection('object-navigation','function findDiary','function searchDiary')+';return {findDiary,moodTotals}')();
+ const a={kind:'diary',home:'me',when:'2026-12-30',diary:{thoughts:'Coffee',mood:'기쁨'}};
+ const list=[a,{...a,home:'other'},{...a,deleted:true},{...a,when:'2026-11-01',diary:{}}];
+ assert.deepEqual(findDiary(list,'me','coffee','2026-12','기쁨'),[a]);
+ assert.equal(findDiary(list,'me','','','none','2026-11-01').length,1);
+ assert.deepEqual(moodTotals(findDiary(list,'me')),[['기쁨',1],['none',1]]);
 });

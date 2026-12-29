@@ -37,7 +37,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 <script src="./features/room-core.js?v=diary-v312"></script>
 <script src="./features/mobile-joystick.js?v=cover-screen-20261101"></script>
 <script src="./enhancements.js?v=13"></script><script src="./features/calendar.js?v=popup-v317"></script>
-<script src="./features/server-calendar.js?v=embed-v318"></script>
+<script src="./features/server-calendar.js?v=comfort-v319"></script>
 
 
 
@@ -59,7 +59,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 <script src="./features/legacy-core.js?v=portrait-floor-v170"></script>
 <script src="./features/room-places.js?v=weekend-rest-guard-20261101"></script>
-<script src="./features/work-time.js?v=window-v315"></script>
+<script src="./features/work-time.js?v=comfort-v319"></script>
 
 <script src="./features/navigation.js?v=stable-boot-20261024"></script>
 <script src="./features/wall-switch.js?v=20261019"></script>
@@ -68,13 +68,13 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 
 
-<script src="./features/object-navigation.js?v=popup-v317"></script>
+<script src="./features/object-navigation.js?v=comfort-v319"></script>
 <script src="./features/todo-furniture.js?v=note-size-20261021"></script><script src="./features/character-controls.js?v=compact-switch-v303"></script>
-<script src="./features/avatar-radial.js?v=mobile-v313"></script>
+<script src="./features/avatar-radial.js?v=comfort-v319"></script>
 <script src="./features/popup-layout.js?v=20261019"></script>
 
 <script src="./features/dialog-dismiss.js?v=20261019"></script>
-<script src="./features/today-room.js?v=mobile-v313"></script>
+<script src="./features/today-room.js?v=comfort-v319"></script>
 <script src="./features/walk-ui.js?v=20261019"></script>
 <script src="./features/family-albums.js?v=portrait-floor-v170"></script>
 
@@ -263,7 +263,7 @@ html.cover-screen-mode,html.cover-screen-mode body{height:100%;overflow:hidden!i
 <script src="./features/language-study.js?v=language-study-v259"></script>
 <script src="./features/radio-player.js?v=language-study-v259"></script>
 <link rel="stylesheet" href="./features/room-mood.css?v=soft-light-dock-v296">
-<script src="./features/room-mood.js?v=living-v314"></script>
+<script src="./features/room-mood.js?v=comfort-v319"></script>
 <link rel="stylesheet" href="./features/polish.css?v=furniture-hints-v299">
 <link rel="stylesheet" href="./features/living.css?v=mongle-care-v298">
 <script src="./features/living.js?v=mongle-care-v298"></script>
@@ -417,5 +417,24 @@ html:not(.cover-screen-mode) body>main{
 .room-viewport[data-sky="눈"] .window-swap-hit:before{animation:snow315 8s linear infinite}
 @keyframes snow315{to{background-position:19px 46px,4px 39px}}
 }
+</style>
+<style>
+.sofa-clock .left319{position:absolute;bottom:105%;left:50%;transform:translateX(-50%);background:#36463b;color:#fff6d8;font:600 clamp(10px,1.2vw,13px)/1.5 system-ui;padding:1px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
+.cal319,.g319{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.cal319 label{margin-right:auto;font-size:14px}
+.cal319 button,.g319 select,.g319 input{min-height:44px;border-radius:12px;padding:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.g319>*{flex:1;min-width:0}
+.g319 input{display:block;box-sizing:border-box;width:100%;min-width:0;font-size:16px}
+#hq-google-view iframe{display:block;width:100%;border:0;border-radius:14px;height:clamp(360px,58dvh,740px);background:white}
+#panel:has(.cal-wide){box-sizing:border-box;position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;max-height:100dvh!important;max-width:none!important;margin:0!important;border-radius:0!important;padding:calc(22px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))!important;overflow:auto!important}
+#panel:has(.cal-wide) #panel-content{max-height:none;overflow:visible}
+#hq-google-view.cal-wide iframe{height:max(390px,calc(100dvh - 242px))}
+#panel .cal-wide .actions{padding-right:32px}
+#chart319>div{display:grid;grid-template-columns:5em 1fr 3em;align-items:center;gap:10px;margin:9px 0}
+#chart319 progress{width:100%;accent-color:#63846b}
+#results319 button{width:100%;text-align:left;margin-top:8px;overflow-wrap:anywhere}
+html.hq-evening body,html.hq-evening body :is(#life-dialog,#panel,#workday-dialog){--paper:#f9ead7;--ink:#46352c;--line:#d5bfa9;--green:#5d6043;background-color:var(--paper);color:var(--ink)}
+html.hq-evening body :is(.header-right,.life-nav,.room-reminder,.day-dock){background-color:#f9e4cbb3}
+html.hq-evening :is(#life-dialog,#workday-dialog,#panel) :is(input:not([type=checkbox],[type=radio]),textarea,select){background-color:#fff5e8;color:#48372c}
 </style>
 </body></html>

@@ -352,6 +352,14 @@
    finally{submit.disabled=false;}
   };
  }
+ window.hqCountdown=(compact=false)=>{
+  if(!data.active||window.lifeCloud?.userId!==user)return '';
+  const now=Date.now(),result=C.plan(now,stats(),data.active,data.lunchByDate,data.leaveByDate,data.holidayByDate);
+  if(!result.remaining)return '오늘 목표 달성';
+  if(!result.end)return compact?'':'현재 근무로는 목표 시간 부족';
+  if(compact)return '퇴근까지 '+duration(Math.ceil((result.end-now-1)/60000)*60000);
+  return '예상 퇴근 '+clock(result.end)+' · '+duration(Math.ceil((result.end-now-1)/60000)*60000)+' 남음';
+ };
  function render(force=false){if(correcting&&!force)return;const now=Date.now(),a=data.active,personal=a?a.personal!==false:data.personal===true;
  button.hidden=false;button.textContent=a?'● 근무 중':'◷ 근무 기록';button.classList.toggle('work-active',!!a);button.style.setProperty('display','inline-flex','important');
  if(!dialog.open&&!force)return;const signature=C.dateKey(now)+JSON.stringify(data);if(!force&&signature===viewState&&dialog.querySelector('.work-weekly')){refreshMetrics();return;}

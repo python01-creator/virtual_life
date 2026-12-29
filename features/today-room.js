@@ -322,18 +322,27 @@
  clock.setAttribute('aria-label','디지털 탁상시계 · 5분 쉬기');
  const clockFace=document.createElement('time');
  clockFace.setAttribute('aria-hidden','true');
- clock.append(clockFace);
+ const leftLabel=document.createElement('small');
+ leftLabel.hidden=true;leftLabel.className='left319';clock.append(clockFace,leftLabel);
  table.append(clock);
  wrap.append(table);
  const timeFormat=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
  function refreshClock(){
   const time=timeFormat.format(new Date());
+  const remaining=window.hqCountdown?.(true)||'';
+  if(leftLabel.textContent!==remaining){
+   leftLabel.textContent=remaining;leftLabel.hidden=!remaining;
+   clock.setAttribute('aria-label','디지털 탁상시계 · '+remaining+' · 5분 쉬기');
+  }
+  const output=document.getElementById('clock-left319');
+  if(output){const value=window.hqCountdown?.()||'진행 중인 근무가 없어요.';if(output.textContent!==value)output.textContent=value;}
   if(clockFace.textContent!==time)clockFace.textContent=time;
  }
  refreshClock();
  setInterval(refreshClock,1000);
  clock.onclick=()=>{
-  lifeShow('<h2>탁상시계</h2><p>'+timeFormat.format(new Date())+'</p><div class="actions"><button class="primary" type="button" id="sofa-clock-break">5분 쉬기</button></div>');
+  lifeShow('<h2>탁상시계</h2><p>'+timeFormat.format(new Date())+'</p><p id="clock-left319"></p><div class="actions"><button class="primary" type="button" id="sofa-clock-break">5분 쉬기</button></div>');
+  refreshClock();
   document.querySelector('#sofa-clock-break').onclick=()=>{
    setTimer(5);
    toggleTimer();
