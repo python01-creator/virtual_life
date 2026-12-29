@@ -118,7 +118,7 @@ test('reconnect retries dirty diaries only, preserving conflicts',async()=>{
 });
 test('mobile assets match offline manifest',()=>{
  for(const name of ['avatar-radial','diary-durable','today-room','work-time'])
-  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v=mobile-v313'));
+  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='work-time'?'window-v315':'mobile-v313')));
 });
 
 test('mobile diary editor saves privately through the session and updates the same entry',async()=>{

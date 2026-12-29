@@ -204,10 +204,19 @@
  const mongleRestImage = new Image();
  mongleRestImage.src = './assets/mongle-chin-rest.webp';
 
+ let petStill=0,lastPetX,lastPetY;
  function drawMongleSprite(time, guest) {
   if (!pet || !mongleImage.complete || !mongleImage.naturalWidth) return;
   if (guest&&drawBedtimePet('mongle',mongleImage,mongle,guest,time))return;
-  const nap=window.lifeStudyFocusActive && !guest && !mongle.row && Date.now()>=mongle.until && posture==='study-chair';
+  const free=!guest&&!mongle.row&&Date.now()>=mongle.until&&!window.lifeBedroomPetResting;
+  if(!free||lastPetX!==mongle.x||lastPetY!==mongle.y)petStill=time;
+  lastPetX=mongle.x;lastPetY=mongle.y;
+  const quiet=(time-petStill)%72000;
+  const nap=free&&((window.lifeStudyFocusActive&&posture==='study-chair')||(!reducedMotion.matches&&quiet>42000&&quiet<60000));
+  if(free&&!nap&&!reducedMotion.matches&&quiet>60500&&quiet<62800){
+   ac.save();ac.font='bold 16px system-ui';ac.fillStyle='#bf6070';
+   ac.fillText('♥',mongle.x+14,mongle.y-43-(quiet-60500)/150);ac.restore();
+  }
   if ((nap || guest || window.lifeBedroomPetResting) && mongleRestImage.naturalWidth) {
    const {x,y} = guest || mongle;
    const width = 54;

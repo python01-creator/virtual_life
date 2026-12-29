@@ -19,3 +19,15 @@ test('special WFH skips only core hours on the selected shift',()=>{
  const row={mode:'remote',special:true,start:at('08:20'),end:at('17:54'),stopAt:at('22:00')};
  assert.equal(C.stats([row],null,at('18:00'),{}).weekRemote,514*60000);
 });
+test('planner respects lunch, leave, weekly cap and remote core hours',()=>{
+ const now=t('2026-12-29T08:20'),s={today:0,week:0,weekRemote:0};
+ const p=C.plan(now,s,null);
+ assert.ok(Math.abs(p.end-t('2026-12-29T17:20'))<=1);
+ assert.equal(p.slots[0].from,t('2026-12-29T09:00'));
+ assert.equal(p.slots[0].to,t('2026-12-29T11:00'));
+ assert.equal(p.slots[1].from,t('2026-12-29T16:00'));
+ assert.equal(C.plan(now,s,{stopAt:t('2026-12-29T11:00')}).end,null);
+ assert.equal(C.plan(now,{...s,weekRemote:20*h},null).slots.length,0);
+ assert.equal(C.plan(now,s,null,{}, {'2026-12-29':1}).remaining,0);
+ assert.equal(C.plan(now,{...s,week:39*h},null).remaining,h);
+});
