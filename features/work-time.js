@@ -26,7 +26,26 @@
    total+=Math.max(leave,hours)*hour;
   }return total;
  }
- const api={holidayCredit,hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
+ function plan(now,st,active,lunch={},leave={},holidays={}){
+  const d=startDay(now),week=weekStart(now);
+  const today=Math.max(0,8*hour-holidayCredit(holidays,leave,d,d+day)-st.today);
+  const left=Math.max(0,40*hour-st.week-holidayCredit(holidays,leave,week,week+7*day));
+  const remaining=Math.min(today,left),remote=Math.max(0,20*hour-st.weekRemote);
+  const end=finishAt(now,remaining,Math.min(d+day,active?.stopAt??Infinity),lunch);
+  const slots=[];
+  for(let t=d;t<week+5*day;t+=day){
+   if(holidayCredit(holidays,leave,t,t+day)>=8*hour)continue;
+   const wed=t===week+2*day;
+   for(const [a,b] of wed?[[9,22]]:[[9,11],[16,22]]){
+    const from=Math.max(now,t+a*hour),until=t+b*hour;
+    if(from>=until||remote<60000)continue;
+    const span=Math.min(remote,effective(from,until,lunch));
+    if(span>=60000)slots.push({date:dateKey(t),from,to:finishAt(from,span,until,lunch)??until});
+   }
+  }
+  return {end,remote,remaining,slots};
+ }
+ const api={plan,holidayCredit,hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
 })(typeof window==='object'?window:globalThis);
 
 /* WORKDAY_V1 */
@@ -84,14 +103,14 @@
  let viewState='', historyWeek=null;
  const duration=(ms,live=false)=>{const minutes=Math.floor(Math.max(0,ms)/60000),h=Math.floor(minutes/60),m=minutes%60;return (h?h+'시간'+(m?' '+m+'분':''):m+'분')+(live?' '+Math.floor(Math.max(0,ms)/1000)%60+'초':'');};
  // A separate read-only snapshot keeps the attendance editor's revision intact.
- window.hqWorkSummary=async(date,home)=>{
+ window.hqWorkSummary=async(date,home,days=1)=>{
   if(cloudKey!=='workday-v1:'+home||window.lifeCloud?.userId!==user)return '—';
   const raw=(await window.lifeCloud.getSettingRevision(cloudKey))?.value;
   const w=raw==null?localRead()||empty():clean(raw);
   if(!w)return '조회 실패';
   const t=Date.parse(date+'T00:00:00+09:00');
   const rows=w.active?w.rows.concat({...w.active,end:Date.now()}):w.rows;
-  return duration(C.sum(rows,t,t+C.day,null,w.lunchByDate));
+  return duration(C.sum(rows,t,t+days*C.day,null,w.lunchByDate));
  };
  async function openMonth(){
   const box=document.createElement('dialog');
@@ -200,7 +219,12 @@
  document.addEventListener('click',e=>{
   if(e.target.closest('[data-hq-month]')&&!document.querySelector('#hq-month'))openMonth();
  });
- function refreshMetrics(){if(correcting||!dialog.open)return;const st=stats(),goal=40*C.hour,leave=weeklyLeave(st.weekStart),total=st.week+leave,pct=Math.min(100,total/goal*100);const text=(id,value)=>{const el=dialog.querySelector(id);if(el)el.textContent=value;};text('#work-week-total',duration(total));text('#work-week-credit',leave?'실근무 '+duration(st.week)+' + 휴가·휴무 인정 '+duration(leave):'');text('#work-week-remaining',total>=goal?'이번 주 40시간을 채웠어요.':'40시간까지 '+duration(Math.ceil((goal-total)/60000)*60000)+' 남았어요.');text('#work-today-total',duration(st.today,!!data.active));text('#work-live-label',data.active?(C.inLunch(Date.now(),data.lunchByDate)?'점심시간 · 근무시간에서 제외':'근무 중'):dialog.querySelector('#work-live-label')?.dataset.idle);const bar=dialog.querySelector('#work-week-progress');if(bar){bar.value=Math.min(40,total/C.hour);bar.setAttribute('aria-valuetext',duration(total)+' / 40시간');}text('#work-week-percent',Math.floor(pct)+'%');st.days.forEach((d,i)=>text('#work-day-'+i,d.time?duration(d.time):'—'));}
+ function refreshMetrics(){if(correcting||!dialog.open)return;const st=stats(),goal=40*C.hour,leave=weeklyLeave(st.weekStart),total=st.week+leave,pct=Math.min(100,total/goal*100);const text=(id,value)=>{const el=dialog.querySelector(id);if(el)el.textContent=value;};if(dialog.querySelector('#work-plan')?.open){
+  const result=C.plan(Date.now(),st,data.active,data.lunchByDate,data.leaveByDate,data.holidayByDate);
+  const time=t=>new Date(t+9*C.hour).toISOString().slice(11,16);
+  text('#work-end-plan',!result.remaining?'오늘 목표 달성':result.end?(data.active?'예상 퇴근 ':'지금 시작하면 ')+time(Math.ceil((result.end-1)/60000)*60000):'현재 근무 종료 시각까지 목표를 채울 수 없어요.');
+  text('#work-remote-plan','재택 잔여 '+duration(result.remote)+' · '+(result.slots.map(s=>s.date.slice(5)+' '+time(s.from)+'–'+time(s.to)).join(' / ')||'남은 평일 후보 없음'));
+ }text('#work-week-total',duration(total));text('#work-week-credit',leave?'실근무 '+duration(st.week)+' + 휴가·휴무 인정 '+duration(leave):'');text('#work-week-remaining',total>=goal?'이번 주 40시간을 채웠어요.':'40시간까지 '+duration(Math.ceil((goal-total)/60000)*60000)+' 남았어요.');text('#work-today-total',duration(st.today,!!data.active));text('#work-live-label',data.active?(C.inLunch(Date.now(),data.lunchByDate)?'점심시간 · 근무시간에서 제외':'근무 중'):dialog.querySelector('#work-live-label')?.dataset.idle);const bar=dialog.querySelector('#work-week-progress');if(bar){bar.value=Math.min(40,total/C.hour);bar.setAttribute('aria-valuetext',duration(total)+' / 40시간');}text('#work-week-percent',Math.floor(pct)+'%');st.days.forEach((d,i)=>text('#work-day-'+i,d.time?duration(d.time):'—'));}
  function weeklyMarkup(now){const st=stats(),today=C.dateKey(now),days=['월','화','수','목','금','토','일'];return `<section class="work-weekly" aria-label="이번 주 40시간"><div class="work-week-heading"><h3>이번 주 40시간</h3><span>${st.days[0].date.slice(5).replace('-','/')} – ${st.days[6].date.slice(5).replace('-','/')}</span></div><p class="work-week-number"><strong id="work-week-total"></strong><span> / 40시간</span><small id="work-week-percent"></small></p><progress id="work-week-progress" aria-label="이번 주 근무 목표" max="40" value="0"></progress><p id="work-week-remaining"></p><p class="work-note" id="work-week-credit"></p><details id="work-week-breakdown"><summary>요일별 근무시간 보기</summary><div class="work-week-days">${st.days.map((d,i)=>`<div ${d.date===today?'class="is-today"':''}><span>${days[i]}</span><small>${Number(d.date.slice(8))}일</small><strong id="work-day-${i}"></strong>${leaveBadge(d.date)}</div>`).join('')}</div></details></section>`;}
  const weekdayNames=['월','화','수','목','금','토','일'];
  const dateStamp=date=>Date.parse(date+'T00:00:00+09:00');
@@ -353,6 +377,7 @@
  <button class="ghost" id="work-lunch">점심시간 조정</button>
  <button class="ghost" id="work-leave">휴가·휴무 관리</button>
  </div>
+ <details id="work-plan"><summary>예상 퇴근 · 재택 플래너</summary><p id="work-end-plan"></p><p id="work-remote-plan"></p><small>하루 8시간·주 40시간 중 먼저 채우는 기준이에요. 재택은 주 20시간 기준으로 평일 9시 이후 가능한 개별 후보예요. 반차 시간대는 직접 확인해 주세요.</small></details>
  ${weeklyMarkup(now)}
  <details id="work-history"><summary>지난 출퇴근 기록</summary>${historyMarkup(now)}</details>
  <details id="work-more"><summary>기타 설정</summary><div class="actions">${a?'<button class="ghost" id="work-pause">잠깐 쉬기</button>':personal?'<button class="ghost" id="work-remote">재택 근무 시작</button>':''}</div>
@@ -369,7 +394,7 @@
  for(const [id,direction] of [['#work-prev-week',-1],['#work-next-week',1]]){
   dialog.querySelector(id).onclick=()=>{historyWeek+=direction*7*C.day;render(true);dialog.querySelector(id+':not(:disabled)')?.focus();};
  }
- viewState=signature;dialog.querySelector('#work-lunch').onclick=lunchSettings;dialog.querySelector('#work-adjust-active')?.addEventListener('click',adjustActive);refreshMetrics();
+ viewState=signature;dialog.querySelector('#work-plan').ontoggle=refreshMetrics;dialog.querySelector('#work-lunch').onclick=lunchSettings;dialog.querySelector('#work-adjust-active')?.addEventListener('click',adjustActive);refreshMetrics();
  dialog.querySelectorAll('[data-correct]').forEach(b=>b.onclick=()=>correct(b.dataset.correct));dialog.querySelector('#work-manual').onclick=manual;dialog.querySelector('#work-backup').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='근무기록-'+today+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  }
  const timeValue=minutes=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
