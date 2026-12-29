@@ -59,7 +59,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 <script src="./features/legacy-core.js?v=portrait-floor-v170"></script>
 <script src="./features/room-places.js?v=weekend-rest-guard-20261101"></script>
-<script src="./features/work-time.js?v=mobile-v313"></script>
+<script src="./features/work-time.js?v=window-v315"></script>
 
 <script src="./features/navigation.js?v=stable-boot-20261024"></script>
 <script src="./features/wall-switch.js?v=20261019"></script>
@@ -68,7 +68,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 
 
 
-<script src="./features/object-navigation.js?v=living-v314"></script>
+<script src="./features/object-navigation.js?v=window-v315"></script>
 <script src="./features/todo-furniture.js?v=note-size-20261021"></script><script src="./features/character-controls.js?v=compact-switch-v303"></script>
 <script src="./features/avatar-radial.js?v=mobile-v313"></script>
 <script src="./features/popup-layout.js?v=20261019"></script>
@@ -79,7 +79,7 @@ body,button,input,textarea,select{font-family:'Pretendard',-apple-system,BlinkMa
 <script src="./features/family-albums.js?v=portrait-floor-v170"></script>
 
 <script src="./features/plant-art.js?v=living-v314"></script>
-<script src="./features/plant.js?v=living-v314"></script>
+<script src="./features/plant.js?v=window-v315"></script>
 
 
 
@@ -248,7 +248,7 @@ html.cover-screen-mode,html.cover-screen-mode body{height:100%;overflow:hidden!i
 <script src="./features/home-backup.js?v=privacy-v310"></script>
 <script src="./features/diary-durable.js?v=mobile-v313"></script>
 <script src="./features/journey-diary.js?v=screen-cleanup-20261023"></script>
-<script src="./features/room-motion.js?v=living-v314"></script>
+<script src="./features/room-motion.js?v=window-v315"></script>
 <script src="./features/room-viewport.js?v=rhythm-v286"></script>
 <script src="./features/player-profile.js?v=profile-nameplate-v165"></script>
 <script src="./features/interior-catalog.js?v=desk-v306"></script>
@@ -393,5 +393,29 @@ html:not(.cover-screen-mode) body>main{
 .room-viewport[data-light]:not(.lamp-off)::after{opacity:var(--sun-strength,1);transition:opacity 2s linear}
 .room-wrap.focus-on .room-viewport[data-light]::after{opacity:1}
 @media(prefers-reduced-motion:reduce){.room-viewport[data-light]::after{transition:none!important}}
+</style>
+<style>
+#life-dialog .days315{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin:16px 0}
+#life-dialog .days315 button{min-width:0;width:100%;min-height:50px;padding:4px 0;font-size:13px;line-height:1.2;border-radius:10px;background:#f1eee4;color:#3d5145;border:1px solid #87744c24}
+.days315 button span{display:block;font-size:17px;min-height:21px}
+.month315{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.month315 button{min-width:44px;min-height:44px}
+.pots315{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.pot315{min-width:0;background:linear-gradient(#f1f5e9,#fff6e7);border:1px solid #afad8455;border-bottom:6px solid #b68c65;border-radius:60px 60px 9px 9px;display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:flex-end;padding:16px 7px 10px;gap:6px;color:#394f42}
+.pot315:first-child{grid-column:1/-1;border-radius:14px}
+.pot315 svg{width:100%;max-height:132px}
+.pot315 label,.pot315 select{width:100%;min-width:0;box-sizing:border-box}
+#life-dialog .pot315 button{font-size:14px;min-height:44px;padding:7px;width:100%;max-width:230px;white-space:normal}
+.room-viewport[data-sky] .window-swap-hit{overflow:hidden}
+.room-viewport[data-sky] .window-swap-hit:before{content:'';position:absolute;inset:0;pointer-events:none;background:#a6b3c357}
+.room-viewport[data-sky="맑음"] .window-swap-hit:before{background:radial-gradient(circle at 73% 22%,#fff7ad 0 6%,#ffe49b66 10%,transparent 65%)}
+.room-viewport[data-sky="비"] .window-swap-hit:before{background:repeating-linear-gradient(112deg,#7187ae33 0 8px,#e3f6ff99 9px 10px,#7187ae33 11px 22px)}
+.room-viewport[data-sky="눈"] .window-swap-hit:before{background:radial-gradient(circle,#fff 1.8px,transparent 2px) 0 0/19px 23px,radial-gradient(circle,#fff 1px,transparent 2px) 4px 6px/31px 33px}
+@media(prefers-reduced-motion:no-preference){
+.bloom315 .plant-botanical{transform-origin:120px 165px;animation:grow315 .86s ease-out}
+@keyframes grow315{0%{transform:scale(.65,.52)}65%{transform:scale(1.03,1.06)}100%{transform:scale(1)}}
+.room-viewport[data-sky="눈"] .window-swap-hit:before{animation:snow315 8s linear infinite}
+@keyframes snow315{to{background-position:19px 46px,4px 39px}}
+}
 </style>
 </body></html>
