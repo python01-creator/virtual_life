@@ -148,26 +148,29 @@ test('mobile diary editor saves privately through the session and updates the sa
 });
 
 const calendarUI=read('features/server-calendar.js');
-const official='https://calendar.google.com/calendar/';
-function openOfficial(desktop,blocked=false,extra={}){
- const state={opens:0,handled:false};
- const popup={opener:{},document:{createElement:()=>({}),head:{append:meta=>state.policy=meta.content}},location:{replace:url=>state.url=url}};
- const window={matchMedia:()=>({matches:desktop}),screen:{availWidth:1366,availHeight:768},open:()=>{state.opens++;return blocked?null:popup}};
- const handler=new Function('window',calendarUI.slice(calendarUI.indexOf('function openGoogleWindow'),calendarUI.indexOf('function render()'))+';return openGoogleWindow')(window);
- handler({button:0,currentTarget:{href:official},preventDefault(){state.handled=true},...extra});
- return {...state,opener:popup.opener};
-}
-test('HQ calendar keeps local dates and links only to official Google UI',()=>{
- const merged=['calendar','server-calendar','object-navigation'].map(name=>read('features/'+name+'.js')).join('');
- assert.doesNotMatch(merged,/calendar\.events\.readonly|googleapis\.com\/calendar|initTokenClient|hqGoogleCalendar|gsi\/client/);
- assert.ok(calendarUI.includes('href="'+official+'" target="_blank" rel="noopener noreferrer"'));
- assert.ok(calendarUI.includes('window.lifeCalendar={addOn:'));
- for(const path of ['sw.js','index.html'])for(const name of ['calendar','server-calendar','object-navigation'])assert.ok(read(path).includes('/'+name+'.js?v=popup-v317'));
+const embedURL=new Function(calendarUI.slice(calendarUI.indexOf('function embedURL'),calendarUI.indexOf('function tabs'))+';return embedURL')();
+test('embed confines account input to official Google iframe',()=>{
+ for(const invalid of ['','<iframe>','https://evil.example/test','x@y.co&src=bad','javascript:alert(1)'])assert.equal(embedURL(invalid,true),'');
+ const src=new URL(embedURL('my+work@example.com',true));
+ assert.equal(src.origin,'https://calendar.google.com');assert.equal(src.pathname,'/calendar/embed');
+ assert.equal(src.searchParams.get('src'),'my+work@example.com');assert.equal(src.searchParams.get('mode'),'AGENDA');
+ assert.equal(new URL(embedURL('test@group.calendar.google.com',false)).searchParams.get('mode'),'MONTH');
 });
-test('desktop detaches popup from HQ before navigation',()=>{
- assert.deepEqual(openOfficial(true),{opens:1,handled:true,policy:'no-referrer',url:official,opener:null});
+test('calendar requests no OAuth credentials or popups',()=>{
+ assert.doesNotMatch(calendarUI,/window\.open|allow-popups|allow-top-navigation|initTokenClient|googleapis\.com/);
+ assert.match(calendarUI,/allow-scripts allow-same-origin/);
+ for(const path of ['index.html','sw.js'])assert.ok(read(path).includes('server-calendar.js?v=embed-v318'));
 });
-test('phones, modified clicks and popup blocking preserve the native link',()=>{
- assert.equal(openOfficial(false).opens,0);assert.equal(openOfficial(true,false,{metaKey:true}).opens,0);
- assert.equal(openOfficial(true,true).handled,false);
+test('ID is opt-in, removable and scoped; HQ tab restores calendar',()=>{
+ const input={value:''},remember={checked:false},form={querySelectorAll:()=>[input,remember]},frame={replaceChildren(v){this.current=v}},store=new Map();
+ const nodes={form,'[data-frame]':frame,details:{},'[data-view="0"]':{},'[data-reset]':{},'[role=status]':{}};
+ const root={querySelector:k=>nodes[k]};
+ const ctx={window:{lifeCloud:{userId:'me'},matchMedia:()=>({matches:true})},lifeHome:{id:'home'},URL,URLSearchParams,
+  document:{querySelector:()=>root,createElement:()=>({setAttribute(){},style:{}})},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},render(){}};
+ vm.runInNewContext(calendarUI.slice(calendarUI.indexOf('function embedURL'),calendarUI.indexOf("document.addEventListener('life-session-ended'"))+';showGoogle()',ctx);
+ input.value='me@example.com';form.onsubmit({preventDefault(){}});
+ assert.ok(frame.current.src);assert.equal(store.size,0);
+ remember.checked=true;form.onsubmit({preventDefault(){}});assert.equal(store.get('hq-google-view:me:home'),input.value);
+ nodes['[data-reset]'].onclick();assert.equal(store.size,0);assert.equal(frame.current,undefined);
+ nodes['[data-view="0"]'].onclick();assert.equal(root.id,'hq-server-calendar');
 });
