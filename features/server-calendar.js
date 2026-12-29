@@ -5,11 +5,29 @@
  function snapshot(){return {configured:true,connected:true,ready:true,busy,status:'HQ 서버 캘린더',events:rows().filter(r=>r.when.slice(0,10)===localDay()).map(r=>({title:r.title,start:r.when,allDay:!r.when.includes('T'),location:r.place||''}))};}
  function announce(){window.dispatchEvent(new CustomEvent('life-calendar-change',{detail:snapshot()}));}
  async function refresh(){busy=true;try{await window.lifeAppReady;await lifeRefresh();render();announce();}catch{document.querySelector('#hq-calendar-status')?.replaceChildren('일정을 불러오지 못했어요. 다시 열어 주세요.');}finally{busy=false;}}
+ function openGoogleWindow(event){
+  // Keep the native link on phones, tablets and modified clicks.
+  if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||
+     !window.matchMedia?.('(min-width: 900px) and (pointer: fine)').matches)return;
+  const width=Math.min(1080,window.screen.availWidth-40);
+  const height=Math.min(800,window.screen.availHeight-60);
+  if(width<700||height<480)return;
+  let popup;
+  try{
+   popup=window.open('about:blank','_blank','popup=yes,resizable=yes,scrollbars=yes,width='+width+',height='+height);
+   if(!popup||popup.closed)return;
+   popup.opener=null;
+   const meta=popup.document.createElement('meta');
+   meta.name='referrer';meta.content='no-referrer';popup.document.head.append(meta);
+   popup.location.replace(event.currentTarget.href);
+   event.preventDefault();
+  }catch{popup?.close();}
+ }
  function render(){
   const root=document.querySelector('#hq-server-calendar');if(!root)return;
   const first=new Date(month+'-01T12:00:00'),count=new Date(first.getFullYear(),first.getMonth()+1,0).getDate(),events=rows();
-  root.innerHTML='<div class="actions"><button class="primary" aria-current="page" disabled>HQ 기록</button><button class="ghost" id="google-open316">Google 일정</button></div><h2>내 캘린더</h2><div class="actions"><button class="ghost" data-month="-1">이전 달</button><strong>'+esc(month)+'</strong><button class="ghost" data-month="1">다음 달</button></div><div class="room-cal-grid">'+['일','월','화','수','목','금','토'].map(x=>'<span class="room-cal-week">'+x+'</span>').join('')+'<span></span>'.repeat(first.getDay())+Array.from({length:count},(_,i)=>{const day=month+'-'+String(i+1).padStart(2,'0');const has=lifeRecords.some(r=>!r.deleted&&r.home===lifeHome.id&&window.CalendarRecordsCore.dateOf(r)===day);return '<button class="room-cal-day '+(selected===day?'selected':'')+'" data-day="'+day+'">'+(i+1)+(has?'<i></i>':'')+'</button>';}).join('')+'</div><h3>'+esc(selected)+'</h3><p id="hq-calendar-status" role="status"></p><div id="hq-events"></div><div class="actions"><button class="primary" id="hq-add-event">일정 추가</button></div><h3>이날의 기록</h3><div id="hq-day-records"></div>';
-  root.querySelector('#google-open316').onclick=()=>window.hqGoogleCalendar.open();
+  root.innerHTML='<h2>내 캘린더</h2><a id="hq-google-link" href="https://calendar.google.com/calendar/" target="_blank" rel="noopener noreferrer" aria-label="Google 캘린더 열기 (외부 창)">Google 캘린더 열기 <span aria-hidden="true">↗</span></a><p class="room-cal-note">Google에서 직접 확인해요. HQ는 Google 일정을 읽거나 저장하지 않아요.</p><div class="actions"><button class="ghost" data-month="-1">이전 달</button><strong>'+esc(month)+'</strong><button class="ghost" data-month="1">다음 달</button></div><div class="room-cal-grid">'+['일','월','화','수','목','금','토'].map(x=>'<span class="room-cal-week">'+x+'</span>').join('')+'<span></span>'.repeat(first.getDay())+Array.from({length:count},(_,i)=>{const day=month+'-'+String(i+1).padStart(2,'0');const has=lifeRecords.some(r=>!r.deleted&&r.home===lifeHome.id&&window.CalendarRecordsCore.dateOf(r)===day);return '<button class="room-cal-day '+(selected===day?'selected':'')+'" data-day="'+day+'">'+(i+1)+(has?'<i></i>':'')+'</button>';}).join('')+'</div><h3>'+esc(selected)+'</h3><p id="hq-calendar-status" role="status"></p><div id="hq-events"></div><div class="actions"><button class="primary" id="hq-add-event">일정 추가</button></div><h3>이날의 기록</h3><div id="hq-day-records"></div>';
+  root.querySelector('#hq-google-link').onclick=openGoogleWindow;
   for(const b of root.querySelectorAll('[data-month]'))b.onclick=()=>{first.setMonth(first.getMonth()+Number(b.dataset.month));month=first.getFullYear()+'-'+String(first.getMonth()+1).padStart(2,'0');selected=month+'-01';render();};
   for(const b of root.querySelectorAll('[data-day]'))b.onclick=()=>{selected=b.dataset.day;render();};
   root.querySelector('#hq-add-event').onclick=()=>edit();

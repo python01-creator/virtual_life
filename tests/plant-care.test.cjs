@@ -91,7 +91,7 @@ test('daily overview combines local stats and work without rendering diary text'
 });
 test('all room release assets are included in the offline manifest',()=>{
  for(const path of ['index.html','sw.js'])for(const name of ['room-mood','object-navigation','plant-art','plant','room-motion'])
-  assert.ok(fs.readFileSync(path,'utf8').includes(name+'.js?v='+(name==='object-navigation'?'google-v316':['room-mood','plant-art'].includes(name)?'living-v314':'window-v315')));
+  assert.ok(fs.readFileSync(path,'utf8').includes(name+'.js?v='+(name==='object-navigation'?'popup-v317':['room-mood','plant-art'].includes(name)?'living-v314':'window-v315')));
 });
 test('extra pots have separate cooldowns, preferred care and growth limits',()=>{
  const tend=new Function(livingSection('plant','function tend(','async function greenhouse')+';return tend')();

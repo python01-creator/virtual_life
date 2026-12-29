@@ -147,49 +147,27 @@ test('mobile diary editor saves privately through the session and updates the sa
  assert.equal(records[0].diary.events,'updated');assert.equal(writes[1].base,writes[0].r);
 });
 
-function googleHarness(){
- const nodes={},listeners={},calls=[],options={},session={userId:'me'};
- const node=()=>({style:{},children:[],append(v){this.children.push(v)},add(){},setAttribute(){},insertAdjacentHTML(){},replaceChildren(){this.textContent=''},querySelector:key=>nodes[key]??=node(),querySelectorAll:()=>[]});
- const root=node(),panel=node(),summary=node();
- const listen=(type,fn)=>listeners[type]=fn;
- const document={getElementById:k=>({'google316':root,'panel-content':panel,'g-today316':summary}[k]),createElement:node,head:node(),addEventListener:listen};
- const oauth2={initTokenClient:o=>{Object.assign(options,o);return {requestAccessToken(){}}},hasGrantedAllScopes:()=>true,revoke(){options.revoked=true}};
- const window={lifeCloud:session,LIFE_HQ_CONFIG:{googleCalendarClientId:'demo'},google:{accounts:{oauth2}},addEventListener:listen};
- const date=new Date(),key=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
- const event={summary:'<b>meeting</b>',start:{date:key(date)},end:{date:key(new Date(date.getFullYear(),date.getMonth(),date.getDate()+1))}};
- const fetch=async(url,opts)=>{
-  calls.push({url,opts});
-  const items=url.includes('calendarList')?[{id:'main@example.com',primary:true,summary:'Work'}]:url.includes('/events?')?[event]:[];
-  return {ok:true,json:async()=>({items})};
- };
- const box={window,document,Date,Option:class{},URLSearchParams,AbortSignal,clearTimeout(){},setTimeout(fn){box.expire=fn},fetch};
- vm.runInNewContext(read('features/calendar.js'),box);
- window.hqGoogleCalendar.open();
- nodes['#g-connect316'].onclick();
- return {window,nodes,options,calls,listeners,box,session};
+const calendarUI=read('features/server-calendar.js');
+const official='https://calendar.google.com/calendar/';
+function openOfficial(desktop,blocked=false,extra={}){
+ const state={opens:0,handled:false};
+ const popup={opener:{},document:{createElement:()=>({}),head:{append:meta=>state.policy=meta.content}},location:{replace:url=>state.url=url}};
+ const window={matchMedia:()=>({matches:desktop}),screen:{availWidth:1366,availHeight:768},open:()=>{state.opens++;return blocked?null:popup}};
+ const handler=new Function('window',calendarUI.slice(calendarUI.indexOf('function openGoogleWindow'),calendarUI.indexOf('function render()'))+';return openGoogleWindow')(window);
+ handler({button:0,currentTarget:{href:official},preventDefault(){state.handled=true},...extra});
+ return {...state,opener:popup.opener};
 }
-test('calendar read-only API stays separate, titles render as text, explicit disconnect revokes',async()=>{
- const {window,nodes,options,calls}=googleHarness();
- assert.deepEqual(options.scope.split(' ').map(x=>x.split('/').pop()),['calendar.events.readonly','calendar.calendarlist.readonly']);
- assert.equal(calls.length,0);
- options.callback({access_token:'fixture',expires_in:3600});
- await new Promise(resolve=>setImmediate(resolve));
- assert.ok(calls.some(c=>c.url.includes('main%40example.com/events?')));
- assert.ok(calls.every(c=>c.opts.method==='GET'&&c.opts.cache==='no-store'&&!c.url.includes('fixture')));
- assert.match(nodes['.g-agenda'].children[0].textContent,/<b>meeting/);
- const target={isConnected:true};await window.hqGoogleCalendar.summary(target);assert.match(target.textContent,/meeting/);
- nodes['#g-off'].onclick();assert.ok(options.revoked);
+test('HQ calendar keeps local dates and links only to official Google UI',()=>{
+ const merged=['calendar','server-calendar','object-navigation'].map(name=>read('features/'+name+'.js')).join('');
+ assert.doesNotMatch(merged,/calendar\.events\.readonly|googleapis\.com\/calendar|initTokenClient|hqGoogleCalendar|gsi\/client/);
+ assert.ok(calendarUI.includes('href="'+official+'" target="_blank" rel="noopener noreferrer"'));
+ assert.ok(calendarUI.includes('window.lifeCalendar={addOn:'));
+ for(const path of ['sw.js','index.html'])for(const name of ['calendar','server-calendar','object-navigation'])assert.ok(read(path).includes('/'+name+'.js?v=popup-v317'));
 });
-test('Google denial, expired token and stale OAuth callbacks do not leak across sessions',async()=>{
- const h=googleHarness();h.options.callback({error:'access_denied'});assert.equal(h.calls.length,0);
- h.listeners['life-session-ended']();h.options.callback({access_token:'late'});assert.equal(h.calls.length,0);
- const a=googleHarness();a.options.callback({access_token:'fixture'});a.box.expire();
- await new Promise(resolve=>setImmediate(resolve));assert.equal(a.nodes['.g-agenda']?.children.length||0,0);
+test('desktop detaches popup from HQ before navigation',()=>{
+ assert.deepEqual(openOfficial(true),{opens:1,handled:true,policy:'no-referrer',url:official,opener:null});
 });
-test('calendar excludes next midnight and respects all-day exclusive end',()=>{
- const code=read('features/calendar.js');
- const onDate=new Function(code.slice(code.indexOf('function onDate'),code.indexOf('const primary='))+';return onDate')();
- for(const e of [{start:{date:'2026-12-30'},end:{date:'2026-12-31'}},{start:{dateTime:'2026-12-30T18:00:00'},end:{dateTime:'2026-12-31T00:00:00'}}]){
-  assert.equal(onDate(e,'2026-12-30'),true);assert.equal(onDate(e,'2026-12-31'),false);
- }
+test('phones, modified clicks and popup blocking preserve the native link',()=>{
+ assert.equal(openOfficial(false).opens,0);assert.equal(openOfficial(true,false,{metaKey:true}).opens,0);
+ assert.equal(openOfficial(true,true).handled,false);
 });
