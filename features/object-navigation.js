@@ -49,11 +49,77 @@
   const target=lifeDialog.querySelector('.today-cells b');
   Promise.resolve().then(()=>window.hqWorkSummary?.(date,home)).then(value=>{if(target.isConnected&&lifeHome.id===home)target.textContent=value||'—';}).catch(()=>target.textContent='조회 실패');
  }
+ function monthCells(month){
+  const first=Date.parse(month+'-01T00:00:00Z');
+  const days=new Date(first);days.setUTCMonth(days.getUTCMonth()+1);
+  return Array.from({length:(days-first)/86400000},(_,i)=>new Date(first+i*86400000).toISOString().slice(0,10));
+ }
+ function journal(date){return lifeRecords.find(r=>r.home===lifeHome.id&&!r.deleted&&r.kind==='diary'&&r.when===date);}
+ function calendar315(month=lifeDate().slice(0,7)){
+  const dates=monthCells(month),first=new Date(dates[0]),offset=first.getUTCDay();
+  const cells=dates.map((date,i)=>{
+   const r=journal(date),m=r?.diary?.mood||'',icon=Object.hasOwn(diaryMoods,m)?diaryMoods[m]:r?'✎':'';
+   return '<button data-day315="'+date+'" aria-label="'+date+' '+lifeText(m|| (r?'일기':'기록 없음'))+'" '+(!r&&date>lifeDate()?'disabled':'')+'>'+ (i+1)+'<span>'+icon+'</span></button>';
+  });
+  lifeShow('<h2>감정 캘린더</h2><div class="month315"><button id="before315" aria-label="지난달">‹</button><b>'+month+'</b><button id="after315" aria-label="다음 달">›</button></div><div class="days315">'+Array.from('일월화수목금토',v=>'<small>'+v+'</small>').join('')+'<i></i>'.repeat(offset)+cells.join('')+'</div><p>날짜를 눌러 일기를 보거나 작성하세요.</p><button id="back315">일기장으로</button>');
+  for(const [id,n] of [['before315',-1],['after315',1]])lifeDialog.querySelector('#'+id).onclick=()=>{first.setUTCMonth(first.getUTCMonth()+n);calendar315(first.toISOString().slice(0,7));};
+  lifeDialog.querySelectorAll('[data-day315]').forEach(b=>b.onclick=()=>{const d=b.dataset.day315,r=journal(d);r?diaryRead(r.id):diaryForm(d);});
+  lifeDialog.querySelector('#back315').onclick=story;
+ }
+ function week315(shift=0){
+  const today=new Date(lifeDate()),home=lifeHome.id;
+  const start=+today+((shift*7)-(today.getUTCDay()+6)%7)*86400000;
+  const days=Array.from({length:7},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10));
+  const elapsed=days.filter(d=>d<=lifeDate()),tasks=elapsed.flatMap(d=>taskHistoryOn(d));
+  const entries=elapsed.map(journal).filter(Boolean);
+  lifeShow('<h2>주간 회고</h2><div class="month315"><button id="prev315" aria-label="지난주">‹</button><b>'+days[0]+' ~ '+days[6].slice(5)+'</b><button id="next315" aria-label="다음 주" '+(!shift?'disabled':'')+'>›</button></div><div class="today-cells"><div>할 일 완료<b>'+tasks.filter(t=>t.done).length+' / '+tasks.length+'</b></div><div>공부 기록<b>'+elapsed.filter(d=>window.lifeStudy?.has(d)).length+'일</b></div><div>일기<b>'+entries.length+'일</b></div><div>실근무<b id="hours315">조회 중</b></div></div><p>'+elapsed.map((d,i)=>'월화수목금토일'[i]+' '+(diaryMoods[journal(d)?.diary?.mood]||'·')).join('　')+'</p><p>이번 주에 다시 해보고 싶은 일은 무엇인가요?</p><button id="back315">일기장으로</button>');
+  lifeDialog.querySelector('#prev315').onclick=()=>week315(shift-1);
+  lifeDialog.querySelector('#next315').onclick=()=>week315(shift+1);
+  lifeDialog.querySelector('#back315').onclick=story;
+  const el=lifeDialog.querySelector('#hours315');
+  Promise.resolve().then(()=>window.hqWorkSummary(days[0],home,7)).then(v=>{if(el.isConnected&&home===lifeHome.id)el.textContent=v;}).catch(()=>el.textContent='조회 실패');
+ }
+ const cities315={'서울':[37.57,126.98],'인천':[37.46,126.71],'수원':[37.26,127.03],'대전':[36.35,127.38],'대구':[35.87,128.6],'부산':[35.18,129.08],'광주':[35.16,126.85],'제주':[33.5,126.53]};
+ function sky315(code){
+  if([71,73,75,77,85,86].includes(code))return '눈';
+  if(code>=51)return '비';
+  return code<2?'맑음':'흐림';
+ }
+ let request315;
+ function weather315(){
+  lifeShow('<h2>창밖 날씨</h2><p>도시를 선택하면 도시 중심 좌표를 Open-Meteo에 보내 현재 날씨를 한 번 조회해요. 기기 위치는 사용하지 않아요.</p><label>도시 <select id="city315"><option value="">날씨 효과 끄기</option>'+Object.keys(cities315).map(c=>'<option>'+c+'</option>').join('')+'</select></label><p role="status" id="sky315"></p><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather by Open-Meteo</a><p><button id="back315">일기장으로</button></p>');
+  const view=document.querySelector('.room-viewport'),select=lifeDialog.querySelector('#city315'),status=lifeDialog.querySelector('#sky315');
+  select.value=view.dataset.city||'';status.textContent=view.dataset.forecast||'';
+  lifeDialog.querySelector('#back315').onclick=story;
+  select.onchange=async()=>{
+   request315?.abort();
+   const city=select.value;
+   delete view.dataset.sky;delete view.dataset.city;delete view.dataset.forecast;
+   if(!Object.hasOwn(cities315,city)){status.textContent='날씨 효과를 껐어요.';return;}
+   const [lat,lon]=cities315[city],controller=request315=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),9000);
+   status.textContent='날씨를 확인하고 있어요…';
+   try{
+    const response=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,weather_code&timezone=Asia%2FSeoul',{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!response.ok)throw Error();
+    const {current:c}=await response.json();
+    if(request315!==controller)return;
+    if(!Number.isFinite(c?.temperature_2m)||!Number.isInteger(c.weather_code))throw Error();
+    view.dataset.city=city;view.dataset.sky=sky315(c.weather_code);
+    status.textContent=view.dataset.forecast=city+' · '+view.dataset.sky+' '+c.temperature_2m+'°C · '+String(c.time).slice(11,16)+' 기준';
+   }catch{if(request315===controller){select.value='';status.textContent='날씨를 불러오지 못했어요. 다시 선택해 주세요.';}}
+   finally{clearTimeout(timeout);}
+  };
+ }
+ document.addEventListener('life-session-ended',()=>{request315?.abort();request315=null;const v=document.querySelector('.room-viewport');if(v){delete v.dataset.city;delete v.dataset.sky;delete v.dataset.forecast;}});
  function story(){
   const kinds=['diary'];
   const labels={diary:'일기',writing:'글',journey:'이야기',travel:'여행',childhood:'어린 시절'};
   const rows=lifeRecords.filter(r=>!r.deleted&&r.home===lifeHome.id&&kinds.includes(r.kind)).sort((a,b)=>(b.updated||b.created||b.when||'').localeCompare(a.updated||a.created||a.when||'')).slice(0,6);
-  lifeShow('<div class="eyebrow">MY STORY</div><h2>나의 일기장</h2><p>오늘의 마음을 한 줄씩 남겨 보세요.</p><div class="story-popup-actions"><button class="primary" data-story-new="diary">오늘 일기 쓰기</button><button class="ghost" id="hq-summary">오늘의 요약</button><button class="ghost" id="hq-books">기억의 책장</button></div><h3>최근 일기</h3><div class="story-popup-list">'+(rows.map(r=>'<button class="story-popup-entry" data-story-read="'+lifeText(r.id)+'"><span><b>'+lifeText(r.title||'제목 없는 기록')+'</b><small>'+lifeText(labels[r.kind]||'기록')+' · '+lifeText(r.when||'날짜 없음')+'</small></span><span aria-hidden="true">›</span></button>').join('')||'<p class="life-note">아직 기록이 없어요. 오늘의 한 줄부터 남겨 보세요.</p>')+'</div>');
+  lifeShow('<div class="eyebrow">MY STORY</div><h2>나의 일기장</h2><p>오늘의 마음을 한 줄씩 남겨 보세요.</p><div class="story-popup-actions"><button class="primary" data-story-new="diary">오늘 일기 쓰기</button><button class="ghost" id="hq-summary">오늘의 요약</button><button class="ghost" id="hq-books">기억의 책장</button><button class="ghost" id="mood315">감정 캘린더</button><button class="ghost" id="week315">주간 회고</button><button class="ghost" id="weather315">창밖 날씨</button></div><h3>최근 일기</h3><div class="story-popup-list">'+(rows.map(r=>'<button class="story-popup-entry" data-story-read="'+lifeText(r.id)+'"><span><b>'+lifeText(r.title||'제목 없는 기록')+'</b><small>'+lifeText(labels[r.kind]||'기록')+' · '+lifeText(r.when||'날짜 없음')+'</small></span><span aria-hidden="true">›</span></button>').join('')||'<p class="life-note">아직 기록이 없어요. 오늘의 한 줄부터 남겨 보세요.</p>')+'</div>');
+  lifeDialog.querySelector('#mood315').onclick=()=>calendar315();
+  lifeDialog.querySelector('#week315').onclick=()=>week315();
+  lifeDialog.querySelector('#weather315').onclick=weather315;
   lifeDialog.querySelector('#hq-summary').onclick=summary;
   lifeDialog.querySelector('#hq-books').onclick=books;
   lifeDialog.querySelector('[data-story-new="diary"]').onclick=()=>diaryForm(lifeDate());
