@@ -48,6 +48,7 @@
   const now=new Date(),[period,strength]=daylight(now.getHours()+now.getMinutes()/60);
   view.dataset.light=period;
   view.style.setProperty('--sun-strength',String(strength));
+  document.documentElement.classList.toggle('hq-evening',now.getHours()>=19||now.getHours()<6);
   view.classList.toggle('lamp-off',night);
  }
  light();
