@@ -118,7 +118,7 @@ test('reconnect retries dirty diaries only, preserving conflicts',async()=>{
 });
 test('mobile assets match offline manifest',()=>{
  for(const name of ['avatar-radial','diary-durable','today-room','work-time'])
-  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='work-time'?'window-v315':'mobile-v313')));
+  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='diary-durable'?'mobile-v313':'comfort-v319')));
 });
 
 test('mobile diary editor saves privately through the session and updates the same entry',async()=>{
@@ -159,18 +159,34 @@ test('embed confines account input to official Google iframe',()=>{
 test('calendar requests no OAuth credentials or popups',()=>{
  assert.doesNotMatch(calendarUI,/window\.open|allow-popups|allow-top-navigation|initTokenClient|googleapis\.com/);
  assert.match(calendarUI,/allow-scripts allow-same-origin/);
- for(const path of ['index.html','sw.js'])assert.ok(read(path).includes('server-calendar.js?v=embed-v318'));
+ for(const path of ['index.html','sw.js'])assert.ok(read(path).includes('server-calendar.js?v=comfort-v319'));
 });
 test('ID is opt-in, removable and scoped; HQ tab restores calendar',()=>{
  const input={value:''},remember={checked:false},form={querySelectorAll:()=>[input,remember]},frame={replaceChildren(v){this.current=v}},store=new Map();
  const nodes={form,'[data-frame]':frame,details:{},'[data-view="0"]':{},'[data-reset]':{},'[role=status]':{}};
- const root={querySelector:k=>nodes[k]};
+ const root={classList:{contains:()=>false},querySelector:k=>nodes[k]??={value:''}};
  const ctx={window:{lifeCloud:{userId:'me'},matchMedia:()=>({matches:true})},lifeHome:{id:'home'},URL,URLSearchParams,
   document:{querySelector:()=>root,createElement:()=>({setAttribute(){},style:{}})},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},render(){}};
  vm.runInNewContext(calendarUI.slice(calendarUI.indexOf('function embedURL'),calendarUI.indexOf("document.addEventListener('life-session-ended'"))+';showGoogle()',ctx);
  input.value='me@example.com';form.onsubmit({preventDefault(){}});
  assert.ok(frame.current.src);assert.equal(store.size,0);
  remember.checked=true;form.onsubmit({preventDefault(){}});assert.equal(store.get('hq-google-view:me:home'),input.value);
- nodes['[data-reset]'].onclick();assert.equal(store.size,0);assert.equal(frame.current,undefined);
+ const slot=nodes['[data-slot]'],mode=nodes['[data-mode]'];
+ slot.value='work';slot.onchange();assert.equal(input.value,'');assert.equal(frame.current,undefined);
+ input.value='office@example.com';remember.checked=true;form.onsubmit({preventDefault(){}});
+ mode.value='WEEK';mode.onchange();assert.equal(new URL(frame.current.src).searchParams.get('mode'),'WEEK');
+ nodes['[data-reset]'].onclick();assert.equal(frame.current,undefined);
+ slot.value='';slot.onchange();assert.equal(input.value,'me@example.com');
+ nodes['[data-reset]'].onclick();assert.equal(store.has('hq-google-view:me:home'),false);assert.equal(frame.current,undefined);
  nodes['[data-view="0"]'].onclick();assert.equal(root.id,'hq-server-calendar');
+});
+test('Google default tab is opt-in and scoped to user and home',()=>{
+ const store=new Map(),nodes={};
+ const root={querySelector:k=>nodes[k]??={},classList:{contains:()=>false}};
+ const ctx={window:{lifeCloud:{userId:'a'}},lifeHome:{id:'x'},root,localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}};
+ vm.runInNewContext(calendarUI.slice(calendarUI.indexOf('function prefKey'),calendarUI.indexOf('function showGoogle'))+';controls(root,false)',ctx);
+ const check=nodes['[data-default]'];assert.equal(check.checked,false);check.checked=true;check.onchange();
+ ctx.controls(root,true);assert.ok(check.checked);
+ ctx.lifeHome.id='y';ctx.controls(root,false);assert.equal(check.checked,false);
+ ctx.lifeHome.id='x';ctx.window.lifeCloud.userId='b';ctx.controls(root,false);assert.equal(check.checked,false);
 });
