@@ -84,12 +84,48 @@ test('daily overview combines local stats and work without rendering diary text'
   localStorage:{getItem:()=> '{"seconds":1800}'},lifeDialog:{querySelector:()=>target},
   lifeShow:html=>box.html=html,lifeText:String,story(){}
  };
- vm.runInNewContext(livingSection('object-navigation','function summary()', 'function story()')+';summary()',box);
+ vm.runInNewContext(livingSection('object-navigation','function summary()', 'function monthCells')+';summary()',box);
  await new Promise(resolve=>setImmediate(resolve));
  for(const token of ['1 / 2','행복','30분','작성함'])assert.ok(box.html.includes(token));
  assert.doesNotMatch(box.html,/PRIVATE/);assert.equal(target.textContent,'8시간 34분');
 });
 test('all room release assets are included in the offline manifest',()=>{
  for(const path of ['index.html','sw.js'])for(const name of ['room-mood','object-navigation','plant-art','plant','room-motion'])
-  assert.ok(fs.readFileSync(path,'utf8').includes(name+'.js?v=living-v314'));
+  assert.ok(fs.readFileSync(path,'utf8').includes(name+'.js?v='+(['room-mood','plant-art'].includes(name)?'living-v314':'window-v315')));
+});
+test('extra pots have separate cooldowns, preferred care and growth limits',()=>{
+ const tend=new Function(livingSection('plant','function tend(','async function greenhouse')+';return tend')();
+ const p={species:'berry',xp:0},now=Date.now();
+ const a=tend(p,'water',now);
+ assert.equal(a.xp,2);assert.equal(p.xp,0);assert.equal(tend(a,'water',now+1),a);
+ assert.equal(tend(a,'sun',now).xp,3);assert.equal(tend({...p,xp:13},'water',now).xp,14);
+});
+test('leap month and weather categories',()=>{
+ const run=new Function(livingSection('object-navigation','function monthCells','function journal')+livingSection('object-navigation','function sky315','let request315')+';return {monthCells,sky315}')();
+ assert.equal(run.monthCells('2028-02').at(-1),'2028-02-29');
+ assert.equal(run.monthCells('2026-12').length,31);
+ assert.deepEqual([0,3,61,73].map(run.sky315),['맑음','흐림','비','눈']);
+});
+test('calendar month navigation opens existing diary without creating a second one',()=>{
+ const nodes={},day={dataset:{day315:'2026-12-01'}},box={lifeDate:()=> '2026-12-29',lifeRecords:[{home:'a',kind:'diary',id:'saved',when:'2026-12-01',diary:{mood:'기쁨'}}],lifeHome:{id:'a'},diaryMoods:{기쁨:'☀️'},lifeText:String,lifeShow:s=>box.html=s,lifeDialog:{querySelector:s=>nodes[s]??={},querySelectorAll:()=>[day]},diaryRead:id=>box.read=id,story(){}};
+ vm.runInNewContext(livingSection('object-navigation','function monthCells','function week315')+';calendar315()',box);
+ assert.match(box.html,/☀️/);day.onclick();assert.equal(box.read,'saved');
+ nodes['#before315'].onclick();assert.match(box.html,/2026-11/);
+});
+test('forecast only requested on opt-in and can be cleared',async()=>{
+ const nodes={},view={dataset:{}},requests=[];
+ const box={lifeDialog:{querySelector:k=>nodes[k]??={}},document:{querySelector:()=>view},story(){},lifeShow(){},AbortController,setTimeout,clearTimeout,
+ fetch:async(url,o)=>{requests.push([url,o.credentials]);return {ok:true,json:async()=>({current:{weather_code:71,temperature_2m:-1,time:'2026-12-29T10:00'}})}}};
+ vm.runInNewContext(livingSection('object-navigation','const cities315=',"document.addEventListener('life-session-ended'")+';weather315()',box);
+ const select=nodes['#city315'];assert.equal(requests.length,0);
+ select.value='서울';await select.onchange();assert.equal(view.dataset.sky,'눈');assert.equal(requests[0][1],'omit');
+ select.value='';await select.onchange();assert.equal(view.dataset.sky,undefined);
+});
+test('greenhouse reloads newer pots on concurrent write',async()=>{
+ const box={isConnected:true},back={},pot={dataset:{pot:'0',kind:'water'},hasAttribute:()=>false};
+ let reads=0;
+ const cloud={userId:'a',async getSettingRevision(){reads++;return {revision:'rev',value:{pots:[{species:'berry',xp:reads===1?1:9},null]}}},async compareAndSetSetting(){return false}};
+ const ctx={lifeHome:{id:'home'},window:{lifeCloud:cloud},lifeShow(){},document:{querySelector:k=>k==='#glasshouse'?box:back},open(){},svg:()=>'',profile:()=>['딸기'],plant:{xp:1},kinds:{berry:['딸기']}};
+ await vm.runInNewContext(livingSection('plant','function tend(','function guide()')+';greenhouse()',ctx);
+ await box.onclick({target:{closest:()=>pot}});assert.equal(reads,2);assert.match(box.innerHTML,/9\/14/);assert.match(box.innerHTML,/다른 기기/);
 });
