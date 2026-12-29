@@ -43,7 +43,8 @@
    focus=Math.floor((Number(row?.seconds)||0)/60)+'분';
   }catch{}
   const cells=[['실근무','조회 중'],['할 일 완료',done+' / '+tasks.length],['집중 · 이 기기',focus],['공부 기록',study==null?'—':study?'작성함':'미작성'],['오늘의 기분',diary?.diary?.mood||'—'],['일기',diary?'작성함':'미작성']];
-  lifeShow('<div class="eyebrow">'+lifeText(date)+'</div><h2>오늘의 요약</h2><div class="today-cells">'+cells.map(([label,value])=>'<div><small>'+label+'</small><b>'+lifeText(value)+'</b></div>').join('')+'</div><div class="actions"><button class="primary" id="summary-write">'+(diary?'오늘 일기 보기':'오늘 일기 쓰기')+'</button><button class="ghost" id="summary-back">일기장으로</button></div>');
+  lifeShow('<div class="eyebrow">'+lifeText(date)+'</div><h2>오늘의 요약</h2><p id="g-today316" style="overflow-wrap:anywhere"></p><div class="today-cells">'+cells.map(([label,value])=>'<div><small>'+label+'</small><b>'+lifeText(value)+'</b></div>').join('')+'</div><div class="actions"><button class="primary" id="summary-write">'+(diary?'오늘 일기 보기':'오늘 일기 쓰기')+'</button><button class="ghost" id="summary-back">일기장으로</button></div>');
+  window.hqGoogleCalendar?.summary(lifeDialog.querySelector('#g-today316'));
   lifeDialog.querySelector('#summary-write').onclick=()=>diary?diaryRead(diary.id):diaryForm(date);
   lifeDialog.querySelector('#summary-back').onclick=story;
   const target=lifeDialog.querySelector('.today-cells b');
