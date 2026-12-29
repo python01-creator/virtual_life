@@ -112,11 +112,54 @@
   };
  }
  document.addEventListener('life-session-ended',()=>{request315?.abort();request315=null;const v=document.querySelector('.room-viewport');if(v){delete v.dataset.city;delete v.dataset.sky;delete v.dataset.forecast;}});
+ function findDiary(records,home,query='',month='',mood='',date=''){
+  const word=query.trim().normalize().toLowerCase();
+  return records.filter(r=>r.kind==='diary'&&!r.deleted&&r.home===home&&typeof r.when==='string'&&
+   (!date||r.when===date)&&(!month||r.when.slice(0,7)===month)&&
+   (!mood||(mood==='none'?!r.diary?.mood:r.diary?.mood===mood))&&
+   (!word||[r.title,r.body,r.diary?.events,r.diary?.thoughts,r.diary?.gratitude,r.diary?.tomorrow].join(' ').normalize().toLowerCase().includes(word))
+  ).sort((a,b)=>b.when.localeCompare(a.when));
+ }
+ function moodTotals(rows){
+  const counts=new Map();
+  for(const r of rows){const mood=r.diary?.mood||'none';counts.set(mood,(counts.get(mood)||0)+1);}
+  return [...counts].sort((a,b)=>b[1]-a[1]);
+ }
+ function searchDiary(){
+  lifeShow('<h2>일기 검색 · 감정 통계</h2><label class="field">제목이나 내용<input type="search" id="query319" autocomplete="off" placeholder="기억나는 단어"></label><div class="g319"><label>월별 보기<input type="month" id="month319"></label><label>날짜 선택<input type="date" id="day319"></label></div><label class="field">기분<select id="mood319"><option value="">모든 기분</option>'+Object.entries(diaryMoods).map(([m,e])=>'<option value="'+lifeText(m)+'">'+e+' '+lifeText(m)+'</option>').join('')+'<option value="none">미선택</option></select></label><div class="actions"><button id="this319">이번 달</button><button id="all319">전체 초기화</button><button id="back319">일기장</button></div><div id="chart319"></div><div id="results319"></div>');
+  const get=id=>lifeDialog.querySelector('#'+id+'319');
+  const q=get('query'),m=get('month'),d=get('day'),feel=get('mood'),chart=get('chart'),list=get('results');
+  function update(){
+   const all=findDiary(lifeRecords,lifeHome.id,q.value,m.value,'',d.value);
+   const rows=feel.value?findDiary(all,lifeHome.id,'','',feel.value):all;
+   chart.innerHTML='<h3>'+lifeText(d.value||m.value||'전체 기간')+' · '+all.length+'편</h3>'+moodTotals(all).map(([key,num])=>'<div><span>'+lifeText(key==='none'?'미선택':key)+'</span><progress max="'+all.length+'" value="'+num+'"></progress><b>'+num+'편</b></div>').join('');
+   list.replaceChildren();
+   if(!rows.length){list.textContent='조건에 맞는 일기가 없어요.';return;}
+   let index=0;
+   function more(){
+    for(const r of rows.slice(index,index+25)){
+     const b=document.createElement('button');b.className='story-popup-entry';
+     b.textContent=r.when+' · '+(r.diary?.mood||'')+' '+(r.title||'제목 없는 일기');
+     b.onclick=()=>diaryRead(r.id);list.append(b);
+    }
+    index+=25;
+    if(rows.length>index){const b=document.createElement('button');b.textContent='더 보기';b.onclick=()=>{b.remove();more();};list.append(b);}
+   }
+   more();
+  }
+  q.oninput=update;feel.onchange=update;
+  m.onchange=()=>{d.value='';update();};d.onchange=()=>{m.value='';update();};
+  get('back').onclick=story;
+  get('this').onclick=()=>{m.value=lifeDate().slice(0,7);d.value='';update();};
+  get('all').onclick=()=>{m.value=d.value=q.value=feel.value='';update();};
+  update();
+ }
  function story(){
   const kinds=['diary'];
   const labels={diary:'일기',writing:'글',journey:'이야기',travel:'여행',childhood:'어린 시절'};
   const rows=lifeRecords.filter(r=>!r.deleted&&r.home===lifeHome.id&&kinds.includes(r.kind)).sort((a,b)=>(b.updated||b.created||b.when||'').localeCompare(a.updated||a.created||a.when||'')).slice(0,6);
-  lifeShow('<div class="eyebrow">MY STORY</div><h2>나의 일기장</h2><p>오늘의 마음을 한 줄씩 남겨 보세요.</p><div class="story-popup-actions"><button class="primary" data-story-new="diary">오늘 일기 쓰기</button><button class="ghost" id="hq-summary">오늘의 요약</button><button class="ghost" id="hq-books">기억의 책장</button><button class="ghost" id="mood315">감정 캘린더</button><button class="ghost" id="week315">주간 회고</button><button class="ghost" id="weather315">창밖 날씨</button></div><h3>최근 일기</h3><div class="story-popup-list">'+(rows.map(r=>'<button class="story-popup-entry" data-story-read="'+lifeText(r.id)+'"><span><b>'+lifeText(r.title||'제목 없는 기록')+'</b><small>'+lifeText(labels[r.kind]||'기록')+' · '+lifeText(r.when||'날짜 없음')+'</small></span><span aria-hidden="true">›</span></button>').join('')||'<p class="life-note">아직 기록이 없어요. 오늘의 한 줄부터 남겨 보세요.</p>')+'</div>');
+  lifeShow('<div class="eyebrow">MY STORY</div><h2>나의 일기장</h2><p>오늘의 마음을 한 줄씩 남겨 보세요.</p><div class="story-popup-actions"><button class="primary" data-story-new="diary">오늘 일기 쓰기</button><button class="ghost" id="hq-summary">오늘의 요약</button><button class="ghost" id="hq-books">기억의 책장</button><button class="ghost" id="search319">일기 검색 · 감정 통계</button><button class="ghost" id="mood315">감정 캘린더</button><button class="ghost" id="week315">주간 회고</button><button class="ghost" id="weather315">창밖 날씨</button></div><h3>최근 일기</h3><div class="story-popup-list">'+(rows.map(r=>'<button class="story-popup-entry" data-story-read="'+lifeText(r.id)+'"><span><b>'+lifeText(r.title||'제목 없는 기록')+'</b><small>'+lifeText(labels[r.kind]||'기록')+' · '+lifeText(r.when||'날짜 없음')+'</small></span><span aria-hidden="true">›</span></button>').join('')||'<p class="life-note">아직 기록이 없어요. 오늘의 한 줄부터 남겨 보세요.</p>')+'</div>');
+  lifeDialog.querySelector('#search319').onclick=searchDiary;
   lifeDialog.querySelector('#mood315').onclick=()=>calendar315();
   lifeDialog.querySelector('#week315').onclick=()=>week315();
   lifeDialog.querySelector('#weather315').onclick=weather315;
