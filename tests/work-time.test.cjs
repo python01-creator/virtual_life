@@ -86,3 +86,85 @@ test('approved split responds to custom breaks, overlaps and dates',()=>{
  rows.push({id:'x',start:at('11:00'),end:at('12:00'),mode:'office'});
  assert.equal(C.remoteSplit(state,at('10:00'),at('18:00'),'approved'),null);
 });
+
+function smartWeek(auto=true){
+ const at=(d,time)=>t('2026-11-'+d+'T'+time);
+ const rows=['09','10'].map(d=>({id:d,mode:'remote',remoteType:'approved',start:at(d,'09:00'),end:at(d,'18:00')}));
+ return {personal:true,rows,log:[],lunchByDate:{},remoteWeeks:{'2026-11-09':{auto,dates:['2026-11-09','2026-11-12']}},
+  active:{id:'live',personal:true,mode:'remote',start:at('11','10:00'),stopAt:at('11','15:00')}};
+}
+const wed322=clock=>t('2026-11-11T'+clock);
+test('weekly approval applies to selected weekdays only and expires next Monday',()=>{
+ const n=smartWeek();
+ assert.equal(C.approvedDate(n,t('2026-11-09T11:00')),true);
+ assert.equal(C.approvedDate(n,t('2026-11-10T11:00')),false);
+ assert.equal(C.approvedDate(n,wed322('11:00')),false);
+ assert.equal(C.weekPrefs(n,t('2026-11-16T09:00')).auto,false);
+ const p=C.plan(wed322('14:00'),C.stats(n.rows,n.active,wed322('14:00')),n.active,{}, {},{},n);
+ assert.ok(p.slots.some(s=>s.from===t('2026-11-12T09:00')));
+ assert.equal(p.end,wed322('19:00'));
+});
+test('warnings at 30 and 10 minutes, no early conversion',()=>{
+ const n=smartWeek();
+ assert.equal(C.warning(n,wed322('14:29')),null);
+ assert.equal(C.warning(n,wed322('14:30')).minutes,30);
+ assert.equal(C.warning(n,wed322('14:50')).minutes,10);
+ assert.equal(C.settle(n,wed322('14:59'),'new'),'');
+ assert.equal(n.active.id,'live');
+});
+test('late wake splits at exhaustion after lunch, exactly once, without losing work',()=>{
+ const n=smartWeek();
+ C.settle(n,wed322('16:15'),'new');
+ assert.equal(n.rows.at(-1).end,wed322('15:00'));
+ assert.equal(n.active.start,wed322('15:00'));assert.equal(n.active.id,'new');
+ assert.equal(C.remoteType(n.active),'extra');
+ assert.equal(n.active.stopAt,wed322('22:00'));
+ assert.equal(C.settle(n,wed322('16:16'),'again'),'');
+ const st=C.stats(n.rows,n.active,wed322('16:15'));
+ assert.equal(st.weekRemote,20*h);assert.equal(st.quota.extra,1.25*h);assert.equal(st.week,21.25*h);
+ assert.equal(n.log.length,1);
+});
+test('disabled conversion, core cutoff and next day obey stop boundaries',()=>{
+ const n=smartWeek(false);C.settle(n,wed322('15:01'),'new');assert.equal(n.active,null);
+ const early=smartWeek();early.active.start=t('2026-11-12T09:00');early.active.stopAt=t('2026-11-12T11:00');
+ C.settle(early,t('2026-11-12T11:01'),'new');assert.equal(early.active,null);
+ const late=smartWeek();C.settle(late,t('2026-11-12T09:00'),'new');
+ assert.equal(late.active,null);assert.equal(late.rows.at(-1).end,wed322('22:00'));
+});
+test('real-time switch preserves prior interval and rejects premature extra',()=>{
+ const n=smartWeek(),before=JSON.stringify(n),now=wed322('12:00');
+ assert.ok(C.changeType(n,'extra',now,false,'new'));assert.equal(JSON.stringify(n),before);
+ assert.equal(C.changeType(n,'office',now,false,'new'),'');
+ assert.equal(n.rows.at(-1).end,now);assert.equal(n.active.start,now);
+ assert.equal(n.active.mode,'office');assert.equal(n.log[0].before.id,'live');
+ assert.equal(C.changeType(n,'remote',wed322('12:10'),true,'ignored'),'');
+ assert.equal(n.active.id,'new');assert.equal(n.active.start,now);
+ assert.equal(n.active.stopAt,wed322('15:00'));
+});
+test('correcting an entire active office shift to extra after 20h keeps start and id',()=>{
+ const n=smartWeek();n.rows.push({...n.active,end:n.active.stopAt});
+ n.active={mode:'office',personal:true,id:'office',start:wed322('15:00'),stopAt:wed322('22:00')};
+ assert.equal(C.changeType(n,'extra',wed322('15:25'),true,'unused'),'');
+ assert.equal(n.active.start,wed322('15:00'));assert.equal(n.active.id,'office');assert.equal(n.active.remoteType,'extra');
+ assert.equal(n.rows.length,3);
+});
+
+test('weekly settings save only selected dates without changing active record, stale submits refused',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../features/work-time.js'),'utf8');
+ const now=wed322('12:00'),button={},error={},saved=[];
+ const form={id:'prefs322',isConnected:true,querySelector:s=>s==='button'?button:error};
+ const data=smartWeek(false),ctx={C,data,document:{hidden:true},dialog:{querySelectorAll:()=>[form]},
+ Date:{now:()=>now},saving:false,copy:structuredClone,read:async()=>{},record(){},render(){},
+ write:async n=>{saved.push(n);return true},FormData:class{has(k){return k==='auto'}getAll(){return ['2026-11-12']}}};
+ vm.runInNewContext(source.slice(source.indexOf(' const announced='),source.indexOf(' function render(force=false)')),ctx);
+ assert.match(ctx.weeklyOptions(now,data.active),/2026-11-11" checked disabled/);
+ ctx.bindWeekly(now,data.active);
+ await form.onsubmit({preventDefault(){}});
+ assert.equal(saved.length,1);
+ assert.equal(C.weekPrefs(saved[0],now).auto,true);
+ assert.equal(C.approvedDate(saved[0],t('2026-11-12T11:00')),true);
+ assert.deepEqual(saved[0].active,data.active);
+ data.active={...data.active,id:'changed'};
+ await form.onsubmit({preventDefault(){}});
+ assert.equal(saved.length,1);assert.match(error.textContent,/바뀌었어요/);
+});
