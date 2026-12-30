@@ -84,7 +84,22 @@
   }
   return validateRemote(relevant?n.rows.concat({...a,end:now}):n.rows,at,n.lunchByDate);
  }
- const api={checkWeek,remoteType,remoteLabel,allowance,validateRemote,plan,holidayCredit,hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
+ function remoteSplit(state,from,to,type){
+  if(!['remote','approved'].includes(type)||!Number.isFinite(from)||!Number.isFinite(to)||to<=from||dateKey(from)!==dateKey(to))return null;
+  const lunch=state.lunchByDate||{};
+  const left=allowance(state.rows,from,lunch,from).left;
+  const amount=effective(from,to,lunch);
+  if(!left||amount<=left||state.rows.some(r=>from<r.end&&to>r.start)||state.active&&to>state.active.start)return null;
+  const boundary=finishAt(from,left,to,lunch);
+  if(!boundary||boundary>=to)return null;
+  if(state.personal&&(policy(from,'remote',false,type==='approved')||boundary>cutoff(from,'remote',false,type==='approved')||to>startDay(from)+22*hour))return null;
+  return {boundary,left,extra:amount-left};
+ }
+ function splitRows(item,end,split,id){
+  return [{...item,end:split.boundary,stopAt:split.boundary},
+   {...item,id,start:split.boundary,end,stopAt:end,remoteType:'extra',special:true,exception:'특별재택',splitFrom:item.id}];
+ }
+ const api={remoteSplit,splitRows,checkWeek,remoteType,remoteLabel,allowance,validateRemote,plan,holidayCredit,hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
 })(typeof window==='object'?window:globalThis);
 
 /* WORKDAY_V1 */
@@ -535,7 +550,43 @@
   };
  }
 
- function manual(){correcting=true;const date=C.dateKey(Date.now());dialog.innerHTML=`<button class="close" id="manual-back" aria-label="근무 기록으로 돌아가기">×</button><h2>출퇴근 직접 입력</h2><p class="work-note">출근시간을 입력하고 지금까지 실시간으로 이어갈 수도 있어요. (한국 시간)</p><form id="work-manual-form">${data.active?'':'<label><input type="checkbox" name="state" value="live"> 아직 근무 중이에요</label>'}<label>날짜<input name="date" type="date" required max="${date}" value="${date}"></label><div class="work-time-fields"><label>출근 시간<input name="start" type="time" required></label><label>퇴근 시간<input name="end" type="time" required></label></div><label>근무 장소<select name="mode"><option value="office">회사</option><option value="remote">재택</option><option value="approved">재택 (코어타임 미진행 승인)</option><option value="extra">특별재택 (주 20시간 소진 후)</option></select></label><label>메모 (선택)<textarea name="note" maxlength="200" rows="2" placeholder="예: 오전 재택, 오후 회사"></textarea></label><p id="manual-error" role="alert"></p><button class="primary">기록 저장</button><button type="button" class="ghost" id="manual-cancel">돌아가기</button></form>`;const form=dialog.querySelector('form'),back=()=>{correcting=false;render(true);};dialog.querySelector('#manual-back').onclick=back;dialog.querySelector('#manual-cancel').onclick=back;if(form.elements.state)form.elements.state.onchange=()=>{const live=form.elements.state.checked;form.elements.end.closest('label').hidden=live;form.elements.end.disabled=live;form.elements.end.required=!live;form.querySelector('button.primary').textContent=live?'이 출근시간부터 실시간 기록':'기록 저장';};form.onsubmit=async e=>{e.preventDefault();if(saving)return;const f=new FormData(form),live=f.get('state')==='live',now=Date.now(),from=Date.parse(f.get('date')+'T'+f.get('start')+'+09:00'),to=live?now:Date.parse(f.get('date')+'T'+f.get('end')+'+09:00'),error=dialog.querySelector('#manual-error');await read(true);const personal=data.personal===true,type=f.get('mode'),special=['approved','extra'].includes(type),mode=special||f.get('mode')==='remote'?'remote':'office';if(!Number.isFinite(from)||!Number.isFinite(to)||!(to>=from)||!live&&to===from||to>now||C.dateKey(from)!==C.dateKey(to)){error.textContent='같은 날의 출근·퇴근 순서와 현재 시각을 확인해 주세요.';return;}if(live&&data.active){error.textContent='이미 실시간 기록 중이에요. 돌아가서 출근시간 수정을 눌러 주세요.';return;}if(C.overlaps(data.rows,{start:from,end:to})||data.active&&from<now&&to>data.active.start){error.textContent='다른 근무 기록과 시간이 겹쳐요.';return;}const stopAt=personal?C.cutoff(from,mode,false,special):Number.MAX_SAFE_INTEGER;if(personal&&(C.policy(from,mode,false,special)||to>stopAt)){error.textContent='회사 근무규칙의 허용 시간을 벗어났어요.';return;}const n=copy(data),item={id:crypto.randomUUID(),start:from,mode,personal,automatic:false,manual:true,stopAt,special,remoteType:type,exception:type==='extra'?'특별재택':special?'코어타임 미진행 승인':'',note:String(f.get('note')||'').trim()};if(live){n.active=item;n.mode=mode;}else{item.end=to;n.rows.push(item);n.rows.sort((a,b)=>a.start-b.start);}n.log.unshift({at:now,type:live?'출근시간 입력 · 실시간 시작':'수동 기록 추가',mode,note:item.note,recordId:item.id});if((personal||special)&&mode==='remote'){
+ function manual(){correcting=true;const date=C.dateKey(Date.now());dialog.innerHTML=`<button class="close" id="manual-back" aria-label="근무 기록으로 돌아가기">×</button><h2>출퇴근 직접 입력</h2><p class="work-note">출근시간을 입력하고 지금까지 실시간으로 이어갈 수도 있어요. (한국 시간)</p><form id="work-manual-form">${data.active?'':'<label><input type="checkbox" name="state" value="live"> 아직 근무 중이에요</label>'}<label>날짜<input name="date" type="date" required max="${date}" value="${date}"></label><div class="work-time-fields"><label>출근 시간<input name="start" type="time" required></label><label>퇴근 시간<input name="end" type="time" required></label></div><label>근무 장소<select name="mode"><option value="office">회사</option><option value="remote">재택</option><option value="approved">재택 (코어타임 미진행 승인)</option><option value="extra">특별재택 (주 20시간 소진 후)</option></select></label><label>메모 (선택)<textarea name="note" maxlength="200" rows="2" placeholder="예: 오전 재택, 오후 회사"></textarea></label><p class="work-note" id="split-preview321" role="status"></p><label hidden><input type="checkbox" name="split321" style="display:inline;width:auto"> 초과분은 특별재택으로 나눠 두 건 저장</label><p id="manual-error" role="alert"></p><button class="primary">기록 저장</button><button type="button" class="ghost" id="manual-cancel">돌아가기</button></form>`;const form=dialog.querySelector('form'),back=()=>{correcting=false;render(true);};dialog.querySelector('#manual-back').onclick=back;dialog.querySelector('#manual-cancel').onclick=back; const consent=form.elements.split321,preview=form.querySelector('#split-preview321');
+ let shown=null;
+ function updatePreview(){
+  consent.checked=false;shown=null;preview.textContent='';consent.closest('label').hidden=true;
+  const fields=form.elements,type=fields.mode.value;
+  if(!['remote','approved','extra'].includes(type)||!fields.date.value)return;
+  const at=time=>Date.parse(fields.date.value+'T'+time+'+09:00');
+  const from=at(fields.start.value),to=at(fields.end.value);
+  const q=C.allowance(data.rows,at('00:00'),data.lunchByDate);
+  preview.textContent='선택한 주 · '+quotaText(q);
+  if(fields.state?.checked)return;
+  shown=C.remoteSplit(data,from,to,type);
+  if(!shown)return;
+  const cut=new Date(shown.boundary+9*C.hour).toISOString().slice(11,19);
+  preview.textContent+=' · '+cut+'까지 '+duration(shown.left)+' 차감, 이후 특별재택 '+duration(shown.extra);
+  consent.closest('label').hidden=false;
+ }
+ for(const name of ['date','start','end','mode','state'])form.elements[name]?.addEventListener('input',updatePreview);
+ updatePreview();
+if(form.elements.state)form.elements.state.onchange=()=>{const live=form.elements.state.checked;form.elements.end.closest('label').hidden=live;form.elements.end.disabled=live;form.elements.end.required=!live;form.querySelector('button.primary').textContent=live?'이 출근시간부터 실시간 기록':'기록 저장';};form.onsubmit=async e=>{e.preventDefault();if(saving)return;const f=new FormData(form),live=f.get('state')==='live',now=Date.now(),from=Date.parse(f.get('date')+'T'+f.get('start')+'+09:00'),to=live?now:Date.parse(f.get('date')+'T'+f.get('end')+'+09:00'),error=dialog.querySelector('#manual-error');
+const requested=consent.checked&&!live,expected=shown;
+if(form.dataset.reading)return;
+form.dataset.reading='1';
+try{await read(true,true);}catch{error.textContent='최신 근무 기록을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';return;}finally{delete form.dataset.reading;}
+if(!form.isConnected||saving)return;
+if(JSON.stringify([...f])!==JSON.stringify([...new FormData(form)])){error.textContent='입력이 변경됐어요. 확인 후 다시 저장해 주세요.';return;}
+const personal=data.personal===true,type=f.get('mode'),special=['approved','extra'].includes(type),mode=special||f.get('mode')==='remote'?'remote':'office';if(!Number.isFinite(from)||!Number.isFinite(to)||!(to>=from)||!live&&to===from||to>now||C.dateKey(from)!==C.dateKey(to)){error.textContent='같은 날의 출근·퇴근 순서와 현재 시각을 확인해 주세요.';return;}if(live&&data.active){error.textContent='이미 실시간 기록 중이에요. 돌아가서 출근시간 수정을 눌러 주세요.';return;}if(C.overlaps(data.rows,{start:from,end:to})||data.active&&from<now&&to>data.active.start){error.textContent='다른 근무 기록과 시간이 겹쳐요.';return;}const split=requested?C.remoteSplit(data,from,to,type):null;
+if(requested&&(!split||!expected||split.boundary!==expected.boundary||split.extra!==expected.extra||split.left!==expected.left)){
+ updatePreview();error.textContent='남은 시간이나 근무 기록이 바뀌었어요. 분할 시간을 다시 확인해 주세요.';return;
+}
+const stopAt=personal?C.cutoff(from,mode,false,special):Number.MAX_SAFE_INTEGER;if(personal&&(C.policy(from,mode,false,special)||(split?.boundary??to)>stopAt)){error.textContent='회사 근무규칙의 허용 시간을 벗어났어요.';return;}const n=copy(data),item={id:crypto.randomUUID(),start:from,mode,personal,automatic:false,manual:true,stopAt,special,remoteType:type,exception:type==='extra'?'특별재택':special?'코어타임 미진행 승인':'',note:String(f.get('note')||'').trim()};if(live){n.active=item;n.mode=mode; }else{
+ if(split){
+  const parts=C.splitRows(item,to,split,crypto.randomUUID());
+  n.rows.push(...parts);
+  n.log.unshift({at:now,type:'초과분 특별재택 분할',recordId:parts[1].id,splitFrom:item.id});
+ }else{item.end=to;n.rows.push(item);}
+ n.rows.sort((a,b)=>a.start-b.start);}n.log.unshift({at:now,type:live?'출근시간 입력 · 실시간 시작':'수동 기록 추가',mode,note:item.note,recordId:item.id});if((personal||special||split)&&mode==='remote'){
  const all=n.rows.concat(n.active?[{...n.active,end:now}]:[]);
  const problem=C.checkWeek(n,from,now);
  if(problem){
@@ -550,7 +601,7 @@
   item.stopAt=C.finishAt(now,remaining,limit,n.lunchByDate)??limit;
  }else if(live)item.stopAt=Math.min(stopAt,C.startDay(now)+C.day);
 }
-form.querySelector('button.primary').disabled=true;if(await write(n)){correcting=false;message=live?'입력한 출근시간부터 실시간으로 기록하고 있어요.':'출퇴근 시간을 저장했어요.';if(!live)historyWeek=C.weekStart(from);render(true);if(!live)dialog.querySelector('#work-history').open=true;}else{error.textContent='저장하지 못했어요. 다시 시도해 주세요.';form.querySelector('button.primary').disabled=false;}};}
+form.querySelector('button.primary').disabled=true;if(await write(n)){correcting=false;message=split?'재택과 특별재택을 두 건으로 저장했어요.':live?'입력한 출근시간부터 실시간으로 기록하고 있어요.':'출퇴근 시간을 저장했어요.';if(!live)historyWeek=C.weekStart(from);render(true);if(!live)dialog.querySelector('#work-history').open=true;}else{error.textContent='저장하지 못했어요. 다시 시도해 주세요.';form.querySelector('button.primary').disabled=false;}};}
  const originalBounds=objects.map(o=>({...o}));const baseDraw=drawRoom,baseLayout=roomApplyLayout,basePose=pose;
  roomApplyLayout=function(){if(!office||roomPrefs.activeSpace==='dream'){for(const o of objects){const old=originalBounds.find(b=>b.id===o.id);o.w=old.w;o.h=old.h;}return baseLayout();}const boxes={focus:[407,290,185,95],notion:[407,260,185,95],calendar:[744,116,48,60],today:[128,113,110,80],study:[735,260,90,115],rest:[100,445,220,95]};for(const o of objects){const b=boxes[o.id];if(b)[o.x,o.y,o.w,o.h]=b;}};
  pose=function(kind){if(!office||roomPrefs.activeSpace==='dream')return basePose(kind);window.lifeRoomInteraction?.cancel();keys.clear();posture=kind;if(kind==='desk'){player.x=500;player.y=410;}else{player.x=200;player.y=490;}$('#panel').close();canvas.focus({preventScroll:true});};

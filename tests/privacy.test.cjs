@@ -118,7 +118,7 @@ test('reconnect retries dirty diaries only, preserving conflicts',async()=>{
 });
 test('mobile assets match offline manifest',()=>{
  for(const name of ['avatar-radial','diary-durable','today-room','work-time'])
-  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='diary-durable'?'mobile-v313':name==='work-time'?'remote-v320':'comfort-v319')));
+  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='diary-durable'?'mobile-v313':name==='work-time'?'daily-v321':'comfort-v319')));
 });
 
 test('mobile diary editor saves privately through the session and updates the same entry',async()=>{
@@ -204,5 +204,14 @@ test('fridge rotates same ingredients across days and on demand while keeping ma
   }
  }
  assert.equal(choose(['계란','밥'],10).picks[0].missing.length,0);
- for(const file of ['index.html','sw.js'])assert.ok(read(file).includes('kitchen.js?v=remote-v320'));
+ for(const file of ['index.html','sw.js'])assert.ok(read(file).includes('kitchen.js?v=daily-v321'));
+});
+test('all 32 kitchen suggestions appear before the first repeat',()=>{
+ const src=read('features/kitchen.js');
+ const choose=new Function(src.slice(src.indexOf('const recipes='),src.indexOf('const parse='))+';return recommend')();
+ for(const pantry of [[],['계란','밥'],['토마토','치즈','식빵'],['감자']]){
+  const list=Array.from({length:11},(_,i)=>choose(pantry,99,i).picks).flat().map(r=>r.name);
+  assert.equal(new Set(list.slice(0,32)).size,32);
+  assert.equal(list[32],list[0]);
+ }
 });

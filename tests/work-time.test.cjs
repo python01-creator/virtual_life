@@ -59,3 +59,30 @@ test('lunch recalculation preserves waiver and full allowance switches to specia
  assert.equal(C.checkWeek(n,at('11T15:00'),at('11T16:00')),'');
  assert.equal(n.active.stopAt,at('11T22:00'));
 });
+test('manual split counts only effective time and preserves both records',()=>{
+ const rows=['09','10'].map(d=>({id:d,mode:'remote',start:t('2026-11-'+d+'T09:00'),end:t('2026-11-'+d+'T18:00')}));
+ const at=time=>t('2026-11-12T'+time);
+ const state={rows,personal:true,lunchByDate:{}};
+ const split=C.remoteSplit(state,at('10:00'),at('17:30'),'approved');
+ assert.equal(split.boundary,at('15:00'));assert.equal(split.extra,2.5*h);
+ const item={id:'a',mode:'remote',remoteType:'approved',start:at('10:00'),note:'memo'};
+ const parts=C.splitRows(item,at('17:30'),split,'b');
+ assert.equal(parts[0].end,parts[1].start);assert.equal(parts[1].remoteType,'extra');
+ assert.equal(parts[1].note,item.note);assert.equal(parts[1].id,'b');
+ assert.equal(C.validateRemote([...rows,...parts],at('18:00')),'');
+ const st=C.stats([...rows,...parts],null,at('18:00'));
+ assert.equal(st.weekRemote,20*h);assert.equal(st.week,22.5*h);
+ assert.equal(C.remoteSplit(state,at('10:00'),at('17:30'),'remote'),null);
+ assert.equal(C.remoteSplit(state,at('10:00'),at('15:00'),'approved'),null);
+ assert.equal(C.remoteSplit({...state,active:{start:at('14:00')}},at('10:00'),at('17:30'),'approved'),null);
+ assert.equal(rows.length,2);
+});
+test('approved split responds to custom breaks, overlaps and dates',()=>{
+ const rows=['09','10'].map(d=>({id:d,mode:'remote',start:t('2026-11-'+d+'T09:00'),end:t('2026-11-'+d+'T18:00')}));
+ const at=time=>t('2026-11-11T'+time);
+ const state={rows,personal:true,lunchByDate:{'2026-11-11':{enabled:false}}};
+ assert.equal(C.remoteSplit(state,at('10:00'),at('18:00'),'remote').boundary,at('14:00'));
+ assert.equal(C.remoteSplit(state,at('10:00'),t('2026-11-12T10:00'),'approved'),null);
+ rows.push({id:'x',start:at('11:00'),end:at('12:00'),mode:'office'});
+ assert.equal(C.remoteSplit(state,at('10:00'),at('18:00'),'approved'),null);
+});
