@@ -53,16 +53,17 @@
    total+=Math.max(leave,hours)*hour;
   }return total;
  }
- function plan(now,st,active,lunch={},leave={},holidays={}){
+ function plan(now,st,active,lunch={},leave={},holidays={},state={}){
   const d=startDay(now),week=weekStart(now);
   const today=Math.max(0,8*hour-holidayCredit(holidays,leave,d,d+day)-st.today);
   const left=Math.max(0,40*hour-st.week-holidayCredit(holidays,leave,week,week+7*day));
   const remaining=Math.min(today,left),remote=Math.max(0,20*hour-st.weekRemote);
-  const end=finishAt(now,remaining,Math.min(d+day,active?.stopAt??Infinity),lunch);
+  const boundary=state.active?quotaBoundary(state):null;
+  const end=finishAt(now,remaining,Math.min(d+day,boundary?.auto?boundary.until:active?.stopAt??Infinity),lunch);
   const slots=[];
   for(let t=d;t<week+5*day;t+=day){
    if(holidayCredit(holidays,leave,t,t+day)>=8*hour)continue;
-   const wed=t===week+2*day;
+   const wed=t===week+2*day||approvedDate(state,t);
    for(const [a,b] of wed?[[9,22]]:[[9,11],[16,22]]){
     const from=Math.max(now,t+a*hour),until=t+b*hour;
     if(from>=until||remote<60000)continue;
@@ -99,7 +100,74 @@
   return [{...item,end:split.boundary,stopAt:split.boundary},
    {...item,id,start:split.boundary,end,stopAt:end,remoteType:'extra',special:true,exception:'특별재택',splitFrom:item.id}];
  }
- const api={remoteSplit,splitRows,checkWeek,remoteType,remoteLabel,allowance,validateRemote,plan,holidayCredit,hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
+ function weekPrefs(n,t){
+  const pref=n.remoteWeeks?.[dateKey(weekStart(t))];
+  return {auto:pref?.auto===true,dates:Array.isArray(pref?.dates)?pref.dates:[]};
+ }
+ function approvedDate(n,t){
+  const index=(startDay(t)-weekStart(t))/day;
+  return [0,1,3,4].includes(index)&&weekPrefs(n,t).dates.includes(dateKey(t));
+ }
+ function quotaBoundary(n){
+  const a=n.active;
+  if(!a||a.mode!=='remote'||remoteType(a)==='extra'||!(a.stopAt>a.start)||a.stopAt>=startDay(a.start)+day)return null;
+  const left=allowance(n.rows,a.start,n.lunchByDate,a.start).left;
+  if(!left||effective(a.start,a.stopAt,n.lunchByDate)!==left)return null;
+  const at=finishAt(a.start,left,a.stopAt,n.lunchByDate);
+  if(at!==a.stopAt)return null;
+  const late=remoteType(a)==='approved'?a.lateReason:a.exception;
+  const until=cutoff(at,'remote',!!late,true);
+  const auto=weekPrefs(n,a.start).auto&&until>at;
+  return {at,until,auto};
+ }
+ function warning(n,now){
+  const b=quotaBoundary(n);
+  if(!b||b.at<=now||b.at-now>1800000)return null;
+  return {...b,minutes:b.at-now<=600000?10:30};
+ }
+ // Apply only to a copy of the latest revision; commit both segments together.
+ function settle(n,now,id){
+  const a=n.active;
+  if(!a||a.stopAt>now)return '';
+  const b=quotaBoundary(n),at=a.stopAt;
+  n.rows.push({...a,end:Math.max(a.start,at)});
+  n.active=null;
+  let message=b?'주 20시간 소진 · 자동 일시정지':a.mode==='remote'?'재택 가능 시간 종료 · 자동 일시정지':'근무 제한 시간 도달 · 자동 일시정지';
+  if(b?.auto){
+   const next={...a,id,start:at,stopAt:b.until,remoteType:'extra',special:true,exception:'특별재택',
+    lateReason:(remoteType(a)==='approved'?a.lateReason:a.exception)||'',splitFrom:a.id,autoConverted:true};
+   if(now<b.until)n.active=next;
+   else n.rows.push({...next,end:b.until});
+   message=n.active?'주 20시간 소진 · 특별재택 자동 전환':'특별재택 자동 전환 후 종료 시각 도달';
+  }
+  n.log.unshift({at,type:message,mode:a.mode,recordId:a.id});
+  return message;
+ }
+ function changeType(n,type,now,whole,id){
+  const a=n.active;
+  if(!a||now<a.start||now>=a.stopAt||!['office','remote','approved','extra'].includes(type))return '진행 중인 기록을 다시 확인해 주세요.';
+  const start=whole?a.start:now;
+  if(startDay(start)!==startDay(now))return '날짜가 다른 기록은 종료 후 날짜별로 수정해 주세요.';
+  if(type==='remote'&&approvedDate(n,start))type='approved';
+  const old=remoteType(a);
+  if(type===old)return '이미 같은 근무 유형이에요.';
+  const mode=type==='office'?'office':'remote',special=type==='approved'||type==='extra';
+  const late=(old==='approved'||old==='extra'?a.lateReason:a.exception)||'';
+  const limit=a.personal!==false?cutoff(start,mode,!!late,special):special?startDay(start)+day:Number.MAX_SAFE_INTEGER;
+  if(a.personal!==false&&(policy(start,mode,!!late,special)||now>=limit))return '해당 시간에는 선택한 유형으로 근무할 수 없어요. 승인 여부를 확인해 주세요.';
+  const rows=whole||start===a.start?n.rows:[...n.rows,{...a,end:start}];
+  const next={...a,id:whole?a.id:id,start,stopAt:limit,mode,special,remoteType:type,lateReason:special?late:'',
+   exception:type==='extra'?'특별재택':special?'코어타임 미진행 승인':late};
+  if(!whole)next.splitFrom=a.id;
+  const draft={...n,rows,active:next};
+  const issue=checkWeek(draft,start,now);
+  if(issue)return issue;
+  if(next.stopAt<=now)return '주 20시간을 소진했어요. 승인받은 경우 특별재택을 선택하세요.';
+  n.log.unshift({at:now,type:whole?'진행 중 근무 유형 정정':'지금부터 근무 유형 변경',before:{...a},mode,recordId:next.id});
+  n.rows=rows;n.active=next;n.mode=mode;
+  return '';
+ }
+ const api={weekPrefs,approvedDate,quotaBoundary,warning,settle,changeType,remoteSplit,splitRows,checkWeek,remoteType,remoteLabel,allowance,validateRemote,plan,holidayCredit,hour,day,startDay,dateKey,weekStart,lunchFor,effective,sum,stats,inLunch,overlaps,policy,cutoff,finishAt,leaveTotal};if(typeof module==='object'&&module.exports)module.exports=api;else root.WorkTimeCore=api;
 })(typeof window==='object'?window:globalThis);
 
 /* WORKDAY_V1 */
@@ -126,8 +194,35 @@
  function record(n,type,mode){n.log.unshift({at:Date.now(),type,mode});}
  function showBlocked(text,fromPlace){message=text;if(fromPlace)document.querySelector('#place-dialog')?.close();render(true);if(fromPlace&&!dialog.open)dialog.showModal();}
  function stats(){return C.stats(data.rows,data.active,Date.now(),data.lunchByDate);}
- async function stop(reason='근무 종료'){await read(true);if(!data.active)return;const n=copy(data),a=n.active;n.rows.push({...a,end:Math.max(a.start,Math.min(Date.now(),a.stopAt))});n.active=null;record(n,reason,a.mode);if(await write(n)){undo=null;window.lifeRoomInteraction?.cancel();standUp();message=reason+' · 서버에 기록했어요.';render(true);}}
- async function start(mode,fromPlace=false,special=false,extra=false){await read(true);if(data.active){message=fromPlace?'이미 근무 기록 중이에요.':'진행 중인 근무를 먼저 쉬거나 종료해 주세요.';render(true);return;}const now=Date.now(),reason=fromPlace?'':dialog.querySelector('[name=exception]')?.value.trim()||'',personal=data.personal===true,problem=personal?C.policy(now,mode,!!reason,special):'';
+ let settling=false;
+ async function stop(reason='근무 종료',automatic=false){
+  const expected=data.active?.id;
+  if(!expected||settling||saving)return;
+  settling=true;
+  try{
+   await read(true,true);
+   const now=Date.now();
+   if(data.active?.id!==expected||saving)return;
+   const n=copy(data),result=C.settle(n,now,crypto.randomUUID());
+   if(automatic&&!result)return;
+   if(!automatic&&n.active){
+    const a=n.active;
+    if(now>a.start)n.rows.push({...a,end:now});
+    n.active=null;record(n,reason,a.mode);
+   }
+   if(await write(n)){
+    undo=null;
+    if(!n.active){window.lifeRoomInteraction?.cancel();standUp();}
+    message=automatic?result:reason+' · 서버에 기록했어요.';
+    if(automatic)toast(message);
+    if(!correcting)render(true);
+   }
+  }catch{message='서버 연결 후 근무 상태를 다시 확인해 주세요.';toast(message);}
+  finally{settling=false;}
+ }
+ async function start(mode,fromPlace=false,special=false,extra=false){await read(true);if(data.active){message=fromPlace?'이미 근무 기록 중이에요.':'진행 중인 근무를 먼저 쉬거나 종료해 주세요.';render(true);return;}const now=Date.now();
+ if(mode==='remote'&&!extra&&C.approvedDate(data,now))special=true;
+ const reason=fromPlace?'':dialog.querySelector('[name=exception]')?.value.trim()||'',personal=data.personal===true,problem=personal?C.policy(now,mode,!!reason,special):'';
  if(problem){showBlocked(problem,fromPlace);return;}if(personal&&mode==='remote'&&C.inLunch(now,data.lunchByDate)){showBlocked('지금은 설정한 점심시간이에요. 휴게시간이 끝난 뒤 재택 근무를 시작해 주세요.',fromPlace);return;}
  const used=stats().weekRemote;
  if(extra&&C.allowance(data.rows,now,data.lunchByDate,now).left){showBlocked('주 20시간을 먼저 소진한 후 특별재택을 시작해 주세요.',fromPlace);return;}
@@ -140,11 +235,11 @@
  const button=document.createElement('button');button.id='workday-status-button';button.className='ghost';button.textContent='◷ 근무 기록';button.hidden=false;button.onclick=show;document.querySelector('.header-right').append(button);
  const deskButton=document.createElement('button');deskButton.className='office-desk-hit';deskButton.hidden=true;deskButton.setAttribute('aria-label','내 자리의 노트북 · 업무 기록 열기');deskButton.title='내 자리 · 업무 기록';deskButton.onclick=()=>{if(!window.lifeUseDesk?.('office',()=>window.lifeFurnitureMotion(deskButton,'computer',show)))show();};document.querySelector('.canvas-wrap').append(deskButton);
  canvas.addEventListener('keydown',e=>{if(office&&['e','Enter'].includes(e.key)&&Math.hypot(player.x-500,player.y-360)<125){e.preventDefault();e.stopImmediatePropagation();show();}},true);
- async function show(){correcting=false;keys.clear();render(true);if(!dialog.open)dialog.showModal();await read(true);if(dialog.open&&!correcting)render(true);}
+ async function show(){correcting=false;keys.clear();render(true);if(!dialog.open)dialog.showModal();await tick(true);if(dialog.open&&!correcting)render(true);}
  // Furniture opens this API directly; the status button label changes during work.
  window.lifeWorkday={open:show};
  function withPending(action){return async e=>{const pressed=e.currentTarget;pressed.disabled=true;try{await action();}finally{pressed.disabled=false;}};}
- const simpleStyle=document.createElement('style');simpleStyle.textContent='#workday-dialog .work-attendance{display:grid;grid-template-columns:1fr 1fr;gap:14px;background:#e9efdf;border-radius:16px;padding:18px;margin-top:18px}#workday-dialog .work-attendance small{display:block;font-size:12px;color:#74816a}#workday-dialog .work-attendance strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;margin-top:8px}#workday-dialog .work-attendance>p{grid-column:1/-1;font-size:12px;margin:0;padding-top:10px;border-top:1px solid #d5decb;color:#68775f}#workday-dialog .work-main-action,#workday-dialog .work-manual-action{display:block;width:100%;min-height:46px;margin:10px 0}#workday-dialog .work-main-action{font-size:17px;font-weight:700}#workday-dialog .work-manual-action{font-size:12px}#workday-dialog #work-history,#workday-dialog #work-more{border-top:1px solid #dce1d4;padding-top:14px}#workday-dialog .work-row button{display:block;margin-top:8px}#workday-dialog .work-time-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}#workday-dialog .work-time-fields label{min-width:0}#workday-dialog .work-time-fields input{min-width:0}@media(max-width:380px){#workday-dialog .work-attendance{padding:14px;gap:10px}#workday-dialog .work-attendance strong{font-size:25px}}#workday-dialog .work-weekly{padding:18px;margin:18px 0;background:#edf0e6;border:1px solid #d9e1ce;border-radius:18px}#workday-dialog .work-week-heading{display:flex;justify-content:space-between;gap:8px;align-items:center}#workday-dialog .work-week-heading h3{margin:0;font-size:15px}#workday-dialog .work-week-heading>span{font-size:11px;color:#78816d}#workday-dialog .work-week-number{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin:14px 0 8px;font-variant-numeric:tabular-nums}#workday-dialog .work-week-number strong{font-size:24px}#workday-dialog .work-week-number span{font-size:13px}#workday-dialog .work-week-number small{margin-left:auto;font-size:12px}#workday-dialog #work-week-progress{display:block;width:100%;height:14px;accent-color:#849e75}#workday-dialog #work-week-remaining{font-size:13px}#workday-dialog .work-week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:18px 0}#workday-dialog .work-week-days>div{min-width:0;padding:8px 2px;text-align:center;border-radius:9px}#workday-dialog .work-week-days .is-today{background:#dce6d1}#workday-dialog .work-week-days span,#workday-dialog .work-week-days small,#workday-dialog .work-week-days strong{display:block;font-size:10px;line-height:1.6;overflow-wrap:anywhere}#workday-dialog .work-week-days small{color:#7d8772}#workday-dialog .work-week-days strong{font-size:10px;margin-top:5px}#workday-dialog .work-net-today{font-size:14px}#workday-dialog #work-live-label{display:block;margin-top:6px;font-size:11px;color:#6e7e65}#workday-dialog #work-lunch{min-height:40px;font-size:12px}@media(max-width:420px){#workday-dialog .work-weekly{padding:13px}#workday-dialog .work-week-number strong{font-size:21px}#workday-dialog .work-week-heading{flex-wrap:wrap}}';simpleStyle.textContent += `
+ const simpleStyle=document.createElement('style');simpleStyle.textContent='#week322,#live-change{margin:10px 0;padding:12px;border:1px solid #8a997c66;border-radius:14px}#workday-dialog :is(#prefs322,#change322) label{display:block;margin:10px 0}#workday-dialog #prefs322 input{display:inline-block;width:auto;min-height:0;margin-right:5px}#change322 select{width:100%;min-height:44px;font-size:16px}.dates322{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:4px}#quota-notice:empty{display:none}#quota-notice{background:#fff0cc;color:#58411c;padding:12px;border-radius:12px}#workday-dialog .work-attendance{display:grid;grid-template-columns:1fr 1fr;gap:14px;background:#e9efdf;border-radius:16px;padding:18px;margin-top:18px}#workday-dialog .work-attendance small{display:block;font-size:12px;color:#74816a}#workday-dialog .work-attendance strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;margin-top:8px}#workday-dialog .work-attendance>p{grid-column:1/-1;font-size:12px;margin:0;padding-top:10px;border-top:1px solid #d5decb;color:#68775f}#workday-dialog .work-main-action,#workday-dialog .work-manual-action{display:block;width:100%;min-height:46px;margin:10px 0}#workday-dialog .work-main-action{font-size:17px;font-weight:700}#workday-dialog .work-manual-action{font-size:12px}#workday-dialog #work-history,#workday-dialog #work-more{border-top:1px solid #dce1d4;padding-top:14px}#workday-dialog .work-row button{display:block;margin-top:8px}#workday-dialog .work-time-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}#workday-dialog .work-time-fields label{min-width:0}#workday-dialog .work-time-fields input{min-width:0}@media(max-width:380px){#workday-dialog .work-attendance{padding:14px;gap:10px}#workday-dialog .work-attendance strong{font-size:25px}}#workday-dialog .work-weekly{padding:18px;margin:18px 0;background:#edf0e6;border:1px solid #d9e1ce;border-radius:18px}#workday-dialog .work-week-heading{display:flex;justify-content:space-between;gap:8px;align-items:center}#workday-dialog .work-week-heading h3{margin:0;font-size:15px}#workday-dialog .work-week-heading>span{font-size:11px;color:#78816d}#workday-dialog .work-week-number{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin:14px 0 8px;font-variant-numeric:tabular-nums}#workday-dialog .work-week-number strong{font-size:24px}#workday-dialog .work-week-number span{font-size:13px}#workday-dialog .work-week-number small{margin-left:auto;font-size:12px}#workday-dialog #work-week-progress{display:block;width:100%;height:14px;accent-color:#849e75}#workday-dialog #work-week-remaining{font-size:13px}#workday-dialog .work-week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:18px 0}#workday-dialog .work-week-days>div{min-width:0;padding:8px 2px;text-align:center;border-radius:9px}#workday-dialog .work-week-days .is-today{background:#dce6d1}#workday-dialog .work-week-days span,#workday-dialog .work-week-days small,#workday-dialog .work-week-days strong{display:block;font-size:10px;line-height:1.6;overflow-wrap:anywhere}#workday-dialog .work-week-days small{color:#7d8772}#workday-dialog .work-week-days strong{font-size:10px;margin-top:5px}#workday-dialog .work-net-today{font-size:14px}#workday-dialog #work-live-label{display:block;margin-top:6px;font-size:11px;color:#6e7e65}#workday-dialog #work-lunch{min-height:40px;font-size:12px}@media(max-width:420px){#workday-dialog .work-weekly{padding:13px}#workday-dialog .work-week-number strong{font-size:21px}#workday-dialog .work-week-heading{flex-wrap:wrap}}';simpleStyle.textContent += `
  #workday-dialog .work-today-heading { grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#46593d; }
  #workday-dialog #work-live-label { margin:0;padding:4px 8px;border-radius:8px;background:#fff9;color:inherit;font-weight:700; }
  #workday-dialog .work-quick-actions { display:flex;gap:6px;flex-wrap:wrap; }
@@ -277,7 +372,7 @@
   if(e.target.closest('[data-hq-month]')&&!document.querySelector('#hq-month'))openMonth();
  });
  function refreshMetrics(){if(correcting||!dialog.open)return;const st=stats(),goal=40*C.hour,leave=weeklyLeave(st.weekStart),total=st.week+leave,pct=Math.min(100,total/goal*100);const text=(id,value)=>{const el=dialog.querySelector(id);if(el)el.textContent=value;};if(dialog.querySelector('#work-plan')?.open){
-  const result=C.plan(Date.now(),st,data.active,data.lunchByDate,data.leaveByDate,data.holidayByDate);
+  const result=C.plan(Date.now(),st,data.active,data.lunchByDate,data.leaveByDate,data.holidayByDate,data);
   const time=t=>new Date(t+9*C.hour).toISOString().slice(11,16);
   text('#work-end-plan',!result.remaining?'오늘 목표 달성':result.end?(data.active?'예상 퇴근 ':'지금 시작하면 ')+time(Math.ceil((result.end-1)/60000)*60000):'현재 근무 종료 시각까지 목표를 채울 수 없어요.');
   text('#work-remote-plan','재택 잔여 '+duration(result.remote)+' · '+(result.slots.map(s=>s.date.slice(5)+' '+time(s.from)+'–'+time(s.to)).join(' / ')||'남은 평일 후보 없음'));
@@ -416,14 +511,71 @@
  }
  window.hqCountdown=(compact=false)=>{
   if(!data.active||window.lifeCloud?.userId!==user)return '';
-  const now=Date.now(),result=C.plan(now,stats(),data.active,data.lunchByDate,data.leaveByDate,data.holidayByDate);
+  const now=Date.now(),result=C.plan(now,stats(),data.active,data.lunchByDate,data.leaveByDate,data.holidayByDate,data);
   if(!result.remaining)return '오늘 목표 달성';
   if(!result.end)return compact?'':'현재 근무로는 목표 시간 부족';
   if(compact)return '퇴근까지 '+duration(Math.ceil((result.end-now-1)/60000)*60000);
   return '예상 퇴근 '+clock(result.end)+' · '+duration(Math.ceil((result.end-now-1)/60000)*60000)+' 남음';
  };
+ const announced=new Set();
+ function warnQuota(){
+  if(document.hidden)return;
+  const w=C.warning(data,Date.now());
+  const label=dialog.querySelector('#quota-notice');
+  const text=w?'재택 한도까지 '+w.minutes+'분 이내 · '+clock(w.at)+(w.auto?' 특별재택으로 전환':' 자동 일시정지'):'';
+  if(label&&label.textContent!==text)label.textContent=text;
+  if(!w)return;
+  const key=[data.active.id,w.at,w.minutes,w.auto].join('/');
+  if(!announced.has(key)){announced.add(key);toast(text);}
+ }
+ function weeklyOptions(now,a){
+  const start=C.weekStart(now),pref=C.weekPrefs(data,now);
+  const dates=[0,1,2,3,4].map(i=>{
+   const d=C.dateKey(start+i*C.day);
+   return '<label><input type="checkbox" name="approved" value="'+d+'" '+(i===2?'checked disabled':pref.dates.includes(d)?'checked':'')+'> '+'월화수목금'[i]+' '+d.slice(5)+(i===2?' · 전일 가능':'')+'</label>';
+  }).join('');
+  return '<p id="quota-notice" role="status"></p>'+
+   (a?'<details id="live-change"><summary>근무 유형 변경 · '+C.remoteLabel(a)+'</summary><form id="change322"><label>새 근무 유형<select name="kind"><option value="office">회사</option><option value="remote">재택</option><option value="approved">재택 (코어타임 미진행 승인)</option><option value="extra">특별재택 (20시간 소진 후)</option></select></label><label>적용 시점<select name="point"><option value="now">지금부터 변경</option><option value="whole">이번 출근 시점부터 정정</option></select></label><p class="work-note">지금부터 변경하면 이전 구간은 별도 기록으로 남아요.</p><button class="primary">변경하고 근무 계속</button><p role="alert"></p></form></details>':'')+
+   '<details id="week322"><summary>이번 주 근무 설정 · 자동 전환 '+(pref.auto?'켜짐':'꺼짐')+'</summary><form id="prefs322"><strong>코어타임 미진행 승인일</strong><div class="dates322">'+dates+'</div><p class="work-note">승인일에 시작하는 재택은 기본 20시간에서 차감돼요. 진행 중인 근무는 유형 변경에서 정정하세요.</p><label><input name="auto" type="checkbox" '+(pref.auto?'checked':'')+'> 주 20시간 소진 후 특별재택 자동 전환</label><p class="work-note">승인받은 주에만 켜세요. 다음 월요일에 초기화돼요. HQ를 보고 있을 때 30분·10분 전에 안내하며, 꺼져 있으면 한도에서 멈춰요.</p><button class="primary">이번 주 설정 저장</button><p role="alert"></p></form></details>';
+ }
+ function bindWeekly(now,a){
+  const week=C.dateKey(C.weekStart(now)),old=JSON.stringify(C.weekPrefs(data,now));
+  for(const form of dialog.querySelectorAll('#prefs322,#change322')){
+   const prefs=form.id==='prefs322';
+   if(!prefs)form.elements.kind.value=C.remoteType(a);
+   form.onsubmit=async e=>{
+    e.preventDefault();
+    const button=form.querySelector('button'),error=form.querySelector('[role=alert]');
+    if(button.disabled||saving)return;
+    button.disabled=true;
+    const f=new FormData(form);
+    try{
+     await read(true,true);
+     if(!form.isConnected||saving)return;
+     const t=Date.now(),n=copy(data);
+     if(week!==C.dateKey(C.weekStart(t))||old!==JSON.stringify(C.weekPrefs(n,t))||JSON.stringify(n.active)!==JSON.stringify(a)){
+      error.textContent='기록이 바뀌었어요. 창을 다시 열어 확인해 주세요.';return;
+     }
+     if(n.active&&t>=n.active.stopAt){await tick(true);return;}
+     if(prefs){
+      n.remoteWeeks={...n.remoteWeeks,[week]:{auto:f.has('auto'),dates:f.getAll('approved')}};
+      record(n,'주간 재택 설정 변경',n.mode);
+     }else{
+      const issue=C.changeType(n,f.get('kind'),t,f.get('point')==='whole',crypto.randomUUID());
+      if(issue){error.textContent=issue;return;}
+     }
+     if(await write(n)){
+      undo=null;message=prefs?'이번 주 설정을 저장했어요.':C.remoteLabel(n.active)+' 근무로 변경했어요.';
+      render(true);
+     }else error.textContent='저장하지 못했어요. 최신 기록을 확인해 주세요.';
+    }catch{error.textContent='연결을 확인한 후 다시 시도해 주세요.';}
+    finally{button.disabled=false;}
+   };
+  }
+  warnQuota();
+ }
  function render(force=false){if(correcting&&!force)return;const now=Date.now(),a=data.active,personal=a?a.personal!==false:data.personal===true;
- button.hidden=false;button.textContent=a?'● 근무 중':'◷ 근무 기록';button.classList.toggle('work-active',!!a);button.style.setProperty('display','inline-flex','important');
+ button.hidden=false;button.textContent=a?(C.remoteType(a)==='extra'?'● 특별재택':'● 근무 중'):'◷ 근무 기록';button.classList.toggle('work-active',!!a);button.style.setProperty('display','inline-flex','important');
  if(!dialog.open&&!force)return;const signature=C.dateKey(now)+JSON.stringify(data);if(!force&&signature===viewState&&dialog.querySelector('.work-weekly')){refreshMetrics();return;}
  if(dialog.open&&!force&&dialog.contains(document.activeElement)&&document.activeElement.matches("input,textarea,select"))return;
  const today=C.dateKey(now),all=data.rows.concat(a?[{...a,end:now}]:[]);
@@ -449,6 +601,7 @@
  </div>
  <details id="work-plan"><summary>예상 퇴근 · 재택 플래너</summary><p id="work-end-plan"></p><p id="work-remote-plan"></p><small>하루 8시간·주 40시간 중 먼저 채우는 기준이에요. 재택은 주 20시간 기준으로 평일 9시 이후 가능한 개별 후보예요. 반차 시간대는 직접 확인해 주세요.</small></details>
  <p id="quota320" role="status">${quotaText(stats().quota)}</p>
+ ${weeklyOptions(now,a)}
  ${weeklyMarkup(now)}
  <details id="work-history"><summary>지난 출퇴근 기록</summary>${historyMarkup(now)}</details>
  <details id="work-more"><summary>기타 설정</summary><div class="actions">${a?'<button class="ghost" id="work-pause">잠깐 쉬기</button>':personal?'<button class="ghost" id="work-remote">재택 근무 시작</button>':''}</div>
@@ -466,7 +619,7 @@
  for(const [id,direction] of [['#work-prev-week',-1],['#work-next-week',1]]){
   dialog.querySelector(id).onclick=()=>{historyWeek+=direction*7*C.day;render(true);dialog.querySelector(id+':not(:disabled)')?.focus();};
  }
- viewState=signature;dialog.querySelector('#work-plan').ontoggle=refreshMetrics;dialog.querySelector('#work-lunch').onclick=lunchSettings;dialog.querySelector('#work-adjust-active')?.addEventListener('click',adjustActive);refreshMetrics();
+ bindWeekly(now,a);viewState=signature;dialog.querySelector('#work-plan').ontoggle=refreshMetrics;dialog.querySelector('#work-lunch').onclick=lunchSettings;dialog.querySelector('#work-adjust-active')?.addEventListener('click',adjustActive);refreshMetrics();
  dialog.querySelectorAll('[data-correct]').forEach(b=>b.onclick=()=>correct(b.dataset.correct));dialog.querySelector('#work-manual').onclick=manual;dialog.querySelector('#work-backup').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='근무기록-'+today+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  }
  const timeValue=minutes=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
@@ -554,12 +707,13 @@
  let shown=null;
  function updatePreview(){
   consent.checked=false;shown=null;preview.textContent='';consent.closest('label').hidden=true;
-  const fields=form.elements,type=fields.mode.value;
+  const fields=form.elements;let type=fields.mode.value;
   if(!['remote','approved','extra'].includes(type)||!fields.date.value)return;
   const at=time=>Date.parse(fields.date.value+'T'+time+'+09:00');
   const from=at(fields.start.value),to=at(fields.end.value);
   const q=C.allowance(data.rows,at('00:00'),data.lunchByDate);
-  preview.textContent='선택한 주 · '+quotaText(q);
+  if(type==='remote'&&C.approvedDate(data,at('00:00')))type='approved';
+  preview.textContent=(type==='approved'?'코어타임 승인 재택 · ':'')+'선택한 주 · '+quotaText(q);
   if(fields.state?.checked)return;
   shown=C.remoteSplit(data,from,to,type);
   if(!shown)return;
@@ -576,7 +730,7 @@ form.dataset.reading='1';
 try{await read(true,true);}catch{error.textContent='최신 근무 기록을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';return;}finally{delete form.dataset.reading;}
 if(!form.isConnected||saving)return;
 if(JSON.stringify([...f])!==JSON.stringify([...new FormData(form)])){error.textContent='입력이 변경됐어요. 확인 후 다시 저장해 주세요.';return;}
-const personal=data.personal===true,type=f.get('mode'),special=['approved','extra'].includes(type),mode=special||f.get('mode')==='remote'?'remote':'office';if(!Number.isFinite(from)||!Number.isFinite(to)||!(to>=from)||!live&&to===from||to>now||C.dateKey(from)!==C.dateKey(to)){error.textContent='같은 날의 출근·퇴근 순서와 현재 시각을 확인해 주세요.';return;}if(live&&data.active){error.textContent='이미 실시간 기록 중이에요. 돌아가서 출근시간 수정을 눌러 주세요.';return;}if(C.overlaps(data.rows,{start:from,end:to})||data.active&&from<now&&to>data.active.start){error.textContent='다른 근무 기록과 시간이 겹쳐요.';return;}const split=requested?C.remoteSplit(data,from,to,type):null;
+const personal=data.personal===true,type=f.get('mode')==='remote'&&Number.isFinite(from)&&C.approvedDate(data,from)?'approved':f.get('mode'),special=['approved','extra'].includes(type),mode=special||f.get('mode')==='remote'?'remote':'office';if(!Number.isFinite(from)||!Number.isFinite(to)||!(to>=from)||!live&&to===from||to>now||C.dateKey(from)!==C.dateKey(to)){error.textContent='같은 날의 출근·퇴근 순서와 현재 시각을 확인해 주세요.';return;}if(live&&data.active){error.textContent='이미 실시간 기록 중이에요. 돌아가서 출근시간 수정을 눌러 주세요.';return;}if(C.overlaps(data.rows,{start:from,end:to})||data.active&&from<now&&to>data.active.start){error.textContent='다른 근무 기록과 시간이 겹쳐요.';return;}const split=requested?C.remoteSplit(data,from,to,type):null;
 if(requested&&(!split||!expected||split.boundary!==expected.boundary||split.extra!==expected.extra||split.left!==expected.left)){
  updatePreview();error.textContent='남은 시간이나 근무 기록이 바뀌었어요. 분할 시간을 다시 확인해 주세요.';return;
 }
@@ -612,7 +766,13 @@ form.querySelector('button.primary').disabled=true;if(await write(n)){correcting
   deskButton.hidden=!office||roomPrefs.activeSpace==='dream'||roomEditing;
   return baseDraw(t);
  };
- async function tick(fresh=false){await read(fresh);if(data.active&&Date.now()>=data.active.stopAt){const mode=data.active.mode;await stop(mode==='remote'?'재택 가능 시간 종료 · 자동 일시정지':'22시 제한 · 자동 일시정지');}if(undo&&Date.now()>undo.until)undo=null;render();}
+ async function tick(fresh=false){
+  if(saving||settling)return;
+  await read(fresh);
+  if(data.active&&Date.now()>=data.active.stopAt)await stop('',true);
+  if(undo&&Date.now()>undo.until)undo=null;
+  render();warnQuota();
+ }
  window.addEventListener('life-day-changed',()=>{if(!correcting)tick(true);});
  window.addEventListener('storage',e=>{if(e.key===key)tick();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick(true);});
  await read(true);if(data.active&&C.dateKey(data.active.start)!==C.dateKey(Date.now()))message='이전 날짜에 시작한 근무가 아직 진행 중이에요. 근무창에서 종료한 뒤 시간을 수정해 주세요.';placeChanged(window.placeRooms?.current());await tick();setInterval(tick,15000);setInterval(()=>{if(!document.hidden)refreshMetrics();},1000);
