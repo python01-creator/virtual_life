@@ -50,26 +50,39 @@
   player.x=current.x+specs.focus.w/2;player.y=current.y+specs.focus.h-5;
   canvas.focus({preventScroll:true});
  }
+ let sleepEntry=null;
  function restBed(item){
-  if(bedRest?.id===item.id&&posture==='lie')return;
+  if(bedRest?.id===item.id&&posture==='lie'){standUp();return;}
+  if(roomEditing||scene()!=='bedroom')return;
   close();
-  window.lifeRoomInteraction?.cancel();
-  bedRest=item;
-  bedGuests=Math.random()<.25;
-  posture='lie';
-  player.x=item.x+specs.bed.w/2;
-  player.y=item.y+100*specs.bed.h/253;
-  canvas.focus({preventScroll:true});
-  toast(bedGuests?'몽글이와 포차코가 곁에 와서 함께 잠들어요 ♡':'내 침대에서 편안하게 쉬어요.');
+  const {x,y}=item,{w,h}=specs.bed;
+  const interaction=window.lifeRoomInteraction;
+  const arrive=()=>{
+   if(roomEditing||scene()!=='bedroom'||lifePage!=='room'||item.x!==x||item.y!==y)return;
+   keys.clear();
+   bedRest=item;
+   bedGuests=Math.random()<.25;
+   sleepEntry={start:performance.now(),x:player.x,y:player.y};
+   posture='lie';
+   player.x=x+w*.38;player.y=y+h*.43;
+   canvas.focus({preventScroll:true});
+  };
+  const near=(px,py)=>{
+   const dx=Math.max(x-px,0,px-x-w),dy=Math.max(y-py,0,py-y-h);
+   return Math.hypot(dx,dy)<=40&&py>=y+20;
+  };
+  if(!interaction){arrive();return;}
+  const left=player.x<x+w/2;
+  if(!interaction.walkTo(left?x-22:x+w+22,y+h*.49,arrive,near))toast('침대 옆에 걸어갈 공간을 조금 남겨 주세요.');
  }
  window.lifeBedSleepPose=()=>scene()==='bedroom'&&bedRest&&posture==='lie'&&!roomEditing
-  ? {x:bedRest.x+specs.bed.w*.30,y:bedRest.y+specs.bed.h*.23}
+  ? {x:bedRest.x,y:bedRest.y,w:specs.bed.w,h:specs.bed.h,entry:sleepEntry}
   : null;
  const pochaccoStaysInBedroom=()=>roomPrefs.pochaccoStaysInBedroom===true;
  window.lifeBedroomPetPoses=()=>{
   if(scene()!=='bedroom')return {hidePochacco:pochaccoStaysInBedroom()};
   if(bedGuests&&bedRest&&posture==='lie'&&!roomEditing){
-   const x=bedRest.x+specs.bed.w/2,y=bedRest.y+specs.bed.h*.67;
+   const x=bedRest.x+specs.bed.w/2,y=bedRest.y+specs.bed.h*.79;
    return {mongle:{x:x-29,y},pochacco:{x:x+29,y}};
   }
   if(!pochaccoStaysInBedroom())return {};
@@ -78,7 +91,7 @@
  };
  function bedAction(item){restBed(item);}
  let occupiedChair=null;
- const standBase=standUp;standUp=function(){if(posture==='chair'||posture==='study-chair'){window.lifeSeatMotion=null;posture='stand';occupiedChair=null;syncChairs(scene());return;}if(bedRest&&posture!=='stand'){posture='stand';player.x=Math.min(865,bedRest.x+specs.bed.w+38);player.y=Math.min(roomWalkBottom()-5,bedRest.y+specs.bed.h-12);bedRest=null;return;}if(scene()!=='study'&&posture==='desk'){posture='stand';player.y=Math.min(roomWalkBottom()-5,player.y+34);mongle.until=0;bedRest=null;return;}bedRest=null;return standBase();};
+ const standBase=standUp;standUp=function(){if(posture==='chair'||posture==='study-chair'){window.lifeSeatMotion=null;posture='stand';occupiedChair=null;syncChairs(scene());return;}if(bedRest&&posture!=='stand'){posture='stand';player.x=sleepEntry?.x??Math.min(865,bedRest.x+specs.bed.w+38);player.y=sleepEntry?.y??Math.min(roomWalkBottom()-5,bedRest.y+specs.bed.h-12);sleepEntry=null;bedGuests=false;bedRest=null;return;}if(scene()!=='study'&&posture==='desk'){posture='stand';player.y=Math.min(roomWalkBottom()-5,player.y+34);mongle.until=0;bedRest=null;return;}bedRest=null;return standBase();};
  const mongleStaysInBedroom=()=>roomPrefs.mongleStaysInBedroom===true;
  function restMongle(item){clearTimeout(petCareTimer);petRestItem=item;roomPrefs.mongleStaysInBedroom=true;window.lifeBedroomPetResting=true;mongle.until=Date.now()+4200;mongle.row=0;mongle.x=item.x+specs.doghouse.w/2;mongle.y=item.y+168*specs.doghouse.h/190;save();close();window.dispatchEvent(new CustomEvent('hq-mongle-care',{detail:'rest'}));toast('몽글이는 침대방에서 쉬어요. 문이 닫혀 있어 다른 방에는 따라오지 않아요 ♡');}
  function careMongle(item,kind){clearTimeout(petCareTimer);petRestItem=item;window.lifeBedroomPetResting=mongleStaysInBedroom();const food=kind==='food';mongle.until=Date.now()+2600;mongle.row=0;mongle.x=item.x+(food?26:162)*specs.doghouse.w/187;mongle.y=item.y+169*specs.doghouse.h/190;close();window.dispatchEvent(new CustomEvent('hq-mongle-care',{detail:kind}));toast(food?'몽글이가 밥을 맛있게 먹어요 ♡':'몽글이가 시원하게 물을 마셔요 ♡');const key=roomKey();petCareTimer=setTimeout(()=>{if(roomKey()===key&&scene()==='bedroom')mongle.until=0;},2600);}

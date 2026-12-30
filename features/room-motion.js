@@ -316,7 +316,7 @@
    stride=0;
    return null;
   }
-  stride=(stride+distance/74)%1;
+  stride=(stride+distance/90)%1;
   return stride*Math.PI*2;
  }
  function drawWalkingAvatar(img,x,y,w,h,phase){
@@ -324,7 +324,7 @@
   const split=Math.round(sourceHeight*.82);
   const torsoHeight=h*split/sourceHeight;
   const legHeight=h-torsoHeight;
-  const bob=Math.abs(Math.sin(phase))*h*.022;
+  const bob=Math.abs(Math.sin(phase))*h*.014;
   const half=Math.floor(sourceWidth/2);
   for(const side of [0,1]){
    const step=phase+side*Math.PI;
@@ -338,36 +338,59 @@
   }
   ac.drawImage(img,0,0,sourceWidth,split,x-w/2,y-h-bob,w,torsoHeight+bob);
  }
+ function sleepProgress(ms,reduce){
+  const ease=(delay,length)=>{
+   const v=reduce?1:Math.max(0,Math.min(1,(ms-delay)/length));
+   return v*v*(3-2*v);
+  };
+  return {sit:ease(0,340),lie:ease(340,500),cover:ease(700,460)};
+ }
  function drawTuckedIn(pose,t){
   const img=currentAvatarFrame(2);
   if(!img.complete||!img.naturalWidth)return false;
-  const {x,y}=pose;
-  const breath=reducedMotion.matches?0:Math.sin(t*Math.PI*2/4600)*.3;
+  const {x,y,w,h,entry}=pose;
+  const {sit,lie,cover}=sleepProgress(entry?t-entry.start:1200,reducedMotion.matches);
+  const breath=reducedMotion.matches?0:Math.sin(t*Math.PI*2/4800)*.65*cover;
+  const side=entry&&entry.x>x+w/2?1:-1;
+  const edgeX=x+(side>0?w-13:13),edgeY=y+h*.51;
+  const mix=(a,b,u)=>a+(b-a)*u;
   ac.save();
-  ac.translate(x,y);
-  ac.fillStyle='#fff7e9';
-  ac.beginPath();ac.roundRect(-25,-19,50,29,8);ac.fill();
-  ac.save();
-  ac.beginPath();ac.ellipse(0,-2,21,20,0,0,Math.PI*2);ac.clip();
-  // Keep the sleeping face upright on the pillow, above the shoulders.
-  const headWidth=img.naturalWidth*.66;
-  const headHeight=Math.min(img.naturalHeight,img.naturalWidth*.63);
   ac.imageSmoothingEnabled=true;
-  ac.drawImage(img,0,0,headWidth,headHeight,-22,-22,44,42);
-  ac.restore();
-  const quilt=ac.createLinearGradient(-24,0,24,0);
-  quilt.addColorStop(0,'#9da990');quilt.addColorStop(.48,'#bec8ae');quilt.addColorStop(1,'#a0ad94');
-  ac.fillStyle=quilt;
-  ac.beginPath();
-  ac.moveTo(-24,15);ac.quadraticCurveTo(0,9+breath,24,15);
-  ac.lineTo(24,65);ac.quadraticCurveTo(0,70,-24,65);ac.closePath();ac.fill();
-  ac.strokeStyle='#8f9d85';ac.lineWidth=.8;
-  for(const line of [30,45,60]){
-   ac.beginPath();ac.moveTo(-22,line);ac.quadraticCurveTo(0,line-2+breath,22,line);ac.stroke();
+  if(entry&&lie<.48){
+   const seated=currentAvatarFrame(sit<.52?0:1);
+   if(seated.complete&&seated.naturalWidth){
+    const height=sit<.52?65:51,width=height*seated.naturalWidth/seated.naturalHeight;
+    ac.save();
+    ac.translate(mix(mix(entry.x,edgeX,sit),x+w*.5,lie),mix(mix(entry.y,edgeY,sit),y+55,lie)-5*Math.sin(sit*Math.PI));
+    ac.rotate(-side*lie*.88);
+    // Swap poses at the roll, keeping only one face visible.
+    ac.drawImage(seated,-width/2,-height,width,height);
+    ac.restore();
+   }
   }
-  ac.fillStyle='#d2dac5';
-  ac.beginPath();ac.moveTo(-24,15);ac.quadraticCurveTo(0,9+breath,24,15);
-  ac.lineTo(24,21);ac.quadraticCurveTo(0,15+breath,-24,21);ac.closePath();ac.fill();
+  if(lie>=.48){
+   ac.translate(x,y);ac.scale(w/120,h/152);
+   ac.globalAlpha=1;
+   const cx=mix(side>0?95:25,47,lie);
+   const cy=mix(51,43,lie)+breath*.35;
+   const height=43,width=height*img.naturalWidth/img.naturalHeight;
+   ac.fillStyle='#63513930';ac.beginPath();ac.ellipse(cx,cy+14,width*.52,10,0,0,Math.PI*2);ac.fill();
+   // Keep the original curled pose intact, including the cheek and resting hand.
+   ac.drawImage(img,cx-width/2,cy-height/2,width,height);
+   const top=69-11*cover+breath;
+   const quilt=ac.createLinearGradient(0,top-8,0,100);
+   quilt.addColorStop(0,'#d7dfc9');quilt.addColorStop(.45,'#b1bfa4');quilt.addColorStop(1,'#a4b19a');
+   const seam=()=>{
+    ac.moveTo(6,53);ac.bezierCurveTo(26,52,37,top+13,56,top);
+    ac.bezierCurveTo(72,top-13,95,52,114,53);
+   };
+   ac.fillStyle=quilt;ac.beginPath();seam();ac.lineTo(114,101);ac.lineTo(6,101);ac.closePath();ac.fill();
+   ac.strokeStyle='#94a289';ac.lineWidth=1.1;
+   for(const row of [76,93]){
+    ac.beginPath();ac.moveTo(11,row);ac.quadraticCurveTo(58,row-5+breath,109,row);ac.stroke();
+   }
+   ac.beginPath();seam();ac.strokeStyle='#e2e8d4';ac.lineWidth=4;ac.stroke();
+  }
   ac.restore();
   return true;
  }
