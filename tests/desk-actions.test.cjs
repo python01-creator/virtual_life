@@ -5,7 +5,7 @@ const read=name=>fs.readFileSync(__dirname+'/../features/'+name+'.js','utf8');
 const part=(src,start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
 function setup(reduce=false){
  const today=read('today-room'),catalog=read('interior-catalog'),motion=read('room-motion');
- const c={performance,window:{addEventListener(){}},roomPrefs:{activeSpace:'current',layout:{}},
+ const c={performance,window:{addEventListener(name,fn){if(name==="pointerdown")c.press=fn}},roomPrefs:{activeSpace:'current',layout:{}},
   document:{createElement:()=>({style:{},classList:{toggle(){}},setAttribute(){},isConnected:true}),querySelector:()=>null,addEventListener(){}},
   wrap:{append(){}},canvas:{focus(){}},roomWalkBottom:()=>565,player:{x:470,y:470},posture:'stand',
   roomEditing:false,lifePage:'room',scene:()=>'study',items:()=>[],keys:new Set(),select(){},status(){},
@@ -118,4 +118,38 @@ test('sleep draws one uncut frame per step, including reduced motion',()=>{
  }
  assert.equal(calls[0][0].i,2);
  c.reducedMotion.matches=true;calls.length=0;c.drawTuckedIn(pose,0);assert.equal(calls[0][0].i,2);
+});
+test('direct diagonal route reaches precise tap coordinates including within a grid cell',()=>{
+ const c=setup();c.blocked=()=>false;
+ for(const [x,y] of [[205.5,322],[474,473]]){
+  c.walkTo(x,y);
+  assert.equal(c.route.length,1);
+  assert.equal(c.target.x,x);assert.equal(c.target.y,y);
+ }
+});
+test('shortcut keeps the detour around furniture',()=>{
+ const c=setup();
+ c.blocked=(x,y)=>x>=300&&x<=355&&y>=300&&y<=510;
+ c.walkTo(190,380);
+ assert.ok(c.route.length>1);
+ let prev=c.player;
+ for(const p of c.route){assert.ok(c.clearSegment(prev,p));prev=p}
+ assert.equal(prev.x,190);assert.equal(prev.y,380);
+});
+test('tapping the destination stops the pending action',()=>{
+ const c=setup();c.click('.study-notebook-hit');
+ c.floorTap(c.target.x+4,c.target.y);c.finish();
+ assert.equal(c.route.length,0);assert.equal(c.opened,undefined);
+});
+test('route indicator traces the remaining path and restores canvas state',()=>{
+ const c=setup(),ops=[];
+ c.ctx=new Proxy({},{get:(o,k)=>(...a)=>ops.push([k,...a])});
+ c.walkTo(190,380);c.drawRoute();
+ assert.deepEqual(ops.filter(a=>a[0]==='lineTo').at(-1),['lineTo',c.target.x,c.target.y]);
+ assert.equal(ops.at(-1)[0],'restore');
+});
+test('direction pad cancels on press before click',()=>{
+ const c=setup();c.click('.study-notebook-hit');
+ c.press({target:{closest:s=>s==='.dpad'}});c.finish();
+ assert.equal(c.route.length,0);assert.equal(c.opened,undefined);
 });
