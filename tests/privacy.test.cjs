@@ -118,7 +118,7 @@ test('reconnect retries dirty diaries only, preserving conflicts',async()=>{
 });
 test('mobile assets match offline manifest',()=>{
  for(const name of ['avatar-radial','diary-durable','today-room','work-time'])
-  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='diary-durable'?'mobile-v313':'comfort-v319')));
+  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='diary-durable'?'mobile-v313':name==='work-time'?'remote-v320':'comfort-v319')));
 });
 
 test('mobile diary editor saves privately through the session and updates the same entry',async()=>{
@@ -189,4 +189,20 @@ test('Google default tab is opt-in and scoped to user and home',()=>{
  ctx.controls(root,true);assert.ok(check.checked);
  ctx.lifeHome.id='y';ctx.controls(root,false);assert.equal(check.checked,false);
  ctx.lifeHome.id='x';ctx.window.lifeCloud.userId='b';ctx.controls(root,false);assert.equal(check.checked,false);
+});
+
+test('fridge rotates same ingredients across days and on demand while keeping matching dishes',()=>{
+ const src=read('features/kitchen.js');
+ const choose=new Function(src.slice(src.indexOf('const recipes='),src.indexOf('const parse='))+';return recommend')();
+ for(const pantry of [[],['계란','밥'],['김치','참치캔','밥'],['양파']]){
+  const picks=(day,n)=>choose(pantry,day,n).picks.map(r=>r.name);
+  assert.equal(new Set(choose(pantry,1).all.map(r=>r.name)).size,32);
+  for(let day=0;day<32;day++){
+   assert.equal(new Set(picks(day,0)).size,3);
+   assert.notDeepEqual(picks(day,0),picks(day+1,0));
+   assert.notDeepEqual(picks(day,0),picks(day,1));
+  }
+ }
+ assert.equal(choose(['계란','밥'],10).picks[0].missing.length,0);
+ for(const file of ['index.html','sw.js'])assert.ok(read(file).includes('kitchen.js?v=remote-v320'));
 });
