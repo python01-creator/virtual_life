@@ -31,3 +31,31 @@ test('planner respects lunch, leave, weekly cap and remote core hours',()=>{
  assert.equal(C.plan(now,s,null,{}, {'2026-12-29':1}).remaining,0);
  assert.equal(C.plan(now,{...s,week:39*h},null).remaining,h);
 });
+
+test('approved core time uses allowance, extra requires earlier exhaustion and counts as work',()=>{
+ const time=(day,clock)=>t('2026-11-'+day+'T'+clock);
+ const shift=(day,start,end,more={})=>({mode:'remote',start:time(day,start),end:time(day,end),...more});
+ const rows=[shift('09','09:00','18:00',{exception:'특별재택'}),shift('10','09:00','18:00',{special:true}),shift('11','08:00','12:00')];
+ const at=time('11','12:00');
+ assert.equal(C.remoteType(rows[0]),'approved');assert.equal(C.remoteType(rows[1]),'approved');
+ const earlier=shift('10','18:00','19:00',{remoteType:'extra'});
+ assert.ok(C.validateRemote([...rows,earlier],at));
+ assert.equal(C.allowance(rows,at).approved,16*h);assert.equal(C.allowance(rows,at).left,0);
+ const extra=shift('11','12:00','15:00',{remoteType:'extra',special:true});
+ assert.equal(C.validateRemote([...rows,extra],at),'');
+ const st=C.stats([...rows,extra],null,at);
+ assert.equal(st.weekRemote,20*h);assert.equal(st.week,22*h);assert.equal(st.quota.extra,2*h);
+ assert.equal(C.allowance([...rows,extra],time('16','09:00')).left,20*h);
+ assert.ok(C.validateRemote([...rows,{...extra,remoteType:'approved'}],at));
+});
+test('lunch recalculation preserves waiver and full allowance switches to special work',()=>{
+ const at=d=>t('2026-11-'+d);
+ const rows=['09','10'].map(day=>({mode:'remote',start:at(day+'T08:00'),end:at(day+'T17:00'),remoteType:'approved'}));
+ const active={mode:'remote',personal:true,remoteType:'approved',start:at('11T10:00'),stopAt:at('11T22:00')};
+ const n={active,rows,lunchByDate:{}};
+ assert.equal(C.checkWeek(n,at('11T10:00'),at('11T11:00')),'');
+ assert.equal(active.stopAt,at('11T15:00'));
+ n.rows.push({...active,end:active.stopAt});n.active={...active,start:at('11T15:00'),remoteType:'extra'};
+ assert.equal(C.checkWeek(n,at('11T15:00'),at('11T16:00')),'');
+ assert.equal(n.active.stopAt,at('11T22:00'));
+});
