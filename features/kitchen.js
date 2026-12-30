@@ -40,17 +40,16 @@
  const missingFor=([,ingredients],items)=>ingredients.filter(ingredient=>!items.some(item=>(aliases.get(item)||item)===ingredient));
  function recommend(pantry,day,round=0){
   const all=recipes.map((recipe,index)=>({name:recipe[0],method:recipe[2],missing:missingFor(recipe,pantry),count:recipe[1].length,index}));
-  const candidates=all.filter(r=>r.missing.length<=1);
-  const pool=candidates.length>=5?candidates:[...candidates,...all.filter(r=>r.missing.length===2)];
-  const best=pool.filter(r=>!r.missing.length);
-  const rotate=rows=>{
-   if(!rows.length)return [];
-   const step=rows.length>5?3:1;
-   const offset=(day*step+round*step)%rows.length;
-   return rows.slice(offset).concat(rows.slice(0,offset));
-  };
-  const picks=best.length?[rotate(best)[0]]:[];
-  for(const row of rotate(pool))if(!picks.includes(row)&&picks.length<3)picks.push(row);
+  // Rank by missing ingredients, rotating ties each day. Deal three distinct cards at a time.
+  const deck=[];
+  for(let missing=0;missing<=3;missing++){
+   const group=all.filter(row=>row.missing.length===missing);
+   if(!group.length)continue;
+   const offset=day%group.length;
+   deck.push(...group.slice(offset),...group.slice(0,offset));
+  }
+  const start=round*3%deck.length;
+  const picks=[0,1,2].map(i=>deck[(start+i)%deck.length]);
   return {all,picks};
  }
  const kitchenDay=()=>Math.floor((Date.now()+9*3600000)/86400000);
@@ -124,13 +123,30 @@
    };
    return;
   }
+  function drawCards(){
   const {all,picks}=recommend(pantry,kitchenDay(),round);
   const saved=all.filter(r=>r.name===plan.next||plan.favorites.includes(r.name)).sort((a,b)=>Number(b.name===plan.next)-Number(a.name===plan.next));
   const matches=[...picks,...saved.filter(r=>!picks.includes(r)),...all.filter(r=>!saved.includes(r)&&!picks.includes(r)&&r.missing.length<=1).sort((a,b)=>a.missing.length-b.missing.length)];
   content.querySelector('[role=status]').textContent='오늘의 추천 3가지 · 부족한 재료를 확인해 주세요.';
-  content.insertAdjacentHTML('beforeend','<button class="ghost" id="new-menu320">다른 메뉴 보기</button>');
-  content.querySelector('#new-menu320').onclick=()=>{if(!saving)open(mode,round+1);};
-  content.insertAdjacentHTML('beforeend',matches.map((row,i)=>`${i===3?'<h3>저장한 메뉴와 다른 요리</h3>':''}<article class="kitchen-recipe"><h3>${row.name}</h3><p><strong>${row.missing.length?'추가 재료 · '+row.missing.join(', '):'있는 재료로 가능'}</strong></p><p>${row.method}</p><div class="actions"><button class="ghost" data-pin="${row.index}">${row.name===plan.next?'냉장고 메모 떼기':'냉장고에 붙이기'}</button><button class="ghost" data-favorite="${row.index}">${plan.favorites.includes(row.name)?'단골에서 빼기':'다음에도 해 먹을래'}</button></div></article>`).join('')+'<button type="button" class="ghost" id="kitchen-open-fridge">냉장고 보기</button>');
+  content.querySelector('#cards321')?.remove();
+  content.insertAdjacentHTML('beforeend','<section id="cards321"><div class="actions"><button class="ghost" id="new-menu320">다른 메뉴 보기</button><button class="ghost" id="best321">재료 우선</button></div><label class="field">전체 레시피 검색<input type="search" id="search321" placeholder="메뉴 또는 재료"></label><p id="found321" role="status"></p><div id="menu-list321"></div></section>');
+  content.querySelector('#best321').onclick=()=>{if(!saving){round=0;drawCards();}};
+  content.querySelector('#new-menu320').onclick=()=>{if(!saving){round++;drawCards();}};
+  const ordered=[...matches,...all.filter(r=>!matches.includes(r))];
+  content.querySelector('#menu-list321').insertAdjacentHTML('beforeend',ordered.map((row,i)=>`${i===3?'<h3 id="more321">저장한 메뉴와 다른 요리</h3>':''}<article class="kitchen-recipe" data-index="${row.index}"><h3>${row.name}</h3><p><strong>${row.missing.length?'추가 재료 · '+row.missing.join(', '):'있는 재료로 가능'}</strong></p><p>${row.method}</p><div class="actions"><button class="ghost" data-pin="${row.index}">${row.name===plan.next?'냉장고 메모 떼기':'냉장고에 붙이기'}</button><button class="ghost" data-favorite="${row.index}">${plan.favorites.includes(row.name)?'단골에서 빼기':'다음에도 해 먹을래'}</button></div></article>`).join('')+'<button type="button" class="ghost" id="kitchen-open-fridge">냉장고 보기</button>');
+  const search=content.querySelector('#search321');
+  function filter(){
+   const word=search.value.trim(),term=aliases.get(word)||word;
+   let count=0;
+   content.querySelectorAll('[data-index].kitchen-recipe').forEach(article=>{
+    const r=all[Number(article.dataset.index)];
+    article.hidden=word?![r.name,...recipes[r.index][1]].some(v=>v.includes(term)):!matches.includes(r);
+    if(!article.hidden)count++;
+   });
+   content.querySelector('#more321').hidden=!!word||matches.length<=3;
+   content.querySelector('#found321').textContent=word?'검색 결과 '+count+'개':'';
+  }
+  search.oninput=filter;filter();
   let saving=false;
   content.querySelectorAll('[data-pin],[data-favorite]').forEach(button=>button.onclick=async()=>{
    if(saving)return;
@@ -149,6 +165,8 @@
    finally{saving=false;button.disabled=false;}
   });
   content.querySelector('#kitchen-open-fridge').onclick=()=>open('fridge');
+  }
+  drawCards();
  }
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  let useRequest=0,usingButton=null;
