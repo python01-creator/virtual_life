@@ -64,3 +64,43 @@ test('reusing a manually occupied chair does not walk a second time',()=>{
  c.click('.past-story-album');assert.equal(c.route.length,0);c.finish();
  assert.equal(c.opened,'study-chair');c.finishDeskAction();assert.equal(c.posture,'stand');
 });
+
+test('walking speed is shared by click routes and manual movement',()=>{
+ const core=read('room-core');
+ const c={posture:'stand',player:{x:100,y:240},roomPrefs:{},walk:0,roomWalkBottom:()=>550,blocked:()=>false};
+ vm.runInNewContext(part(core,'const roomWalkSpeed=','function frame(t)')+part(read('today-room'),' const gaitScale=', ' const draw=drawRoom;'),c);
+ for(let i=0;i<60;i++)c.move(1,0,1/60);
+ assert.ok(Math.abs(c.player.x-292)<.001);
+ assert.ok(read('today-room').includes('amount=roomWalkSpeed*gaitScale*dt'));
+});
+test('bed approach works from either side, moving the bed cancels arrival, wake returns to floor',()=>{
+ const catalog=read('interior-catalog');
+ for(const x of [120,770]){
+  const c=setup();
+  Object.assign(c,{scene:()=>'bedroom',specs:{bed:{w:120,h:152}},bedRest:null,bedGuests:false,close(){},toast(){},lifePage:'room'});
+  c.player.x=x;c.player.y=340;
+  const bed={x:390,y:240,id:'bed'};
+  c.blocked=(px,py)=>px>378&&px<522&&py>234&&py<402;
+  vm.runInContext(part(catalog,' let sleepEntry=', ' const pochaccoStaysInBedroom')+part(catalog,' const standBase=',' const mongleStaysInBedroom'),c);
+  c.restBed(bed);assert.ok(c.route.length);assert.equal(c.posture,'stand');
+  bed.x++;c.finish();assert.equal(c.posture,'stand');bed.x--;
+  c.player.x=x;c.restBed(bed);const end=c.route.at(-1);assert.ok(end);
+  c.finish();assert.equal(c.posture,'lie');const pose=c.window.lifeBedSleepPose();
+  assert.equal(pose.x,bed.x);assert.equal(pose.y,bed.y);
+  c.restBed(bed);assert.equal(c.posture,'stand');assert.equal(c.player.x,end.x);assert.equal(c.player.y,end.y);
+  assert.equal(c.window.lifeBedSleepPose(),null);
+  c.blocked=()=>true;c.restBed(bed);assert.equal(c.posture,'stand');
+ }
+});
+test('sleep draws one uncut frame per step, including reduced motion',()=>{
+ const calls=[],ac=new Proxy({drawImage(...args){calls.push(args)},createLinearGradient(){return {addColorStop(){}}}},{get:(o,k)=>o[k]||(()=>{})});
+ const c={ac,currentAvatarFrame:i=>({i,complete:true,naturalWidth:256,naturalHeight:184}),reducedMotion:{matches:false}};
+ vm.runInNewContext(part(read('room-motion'),' function sleepProgress',' let petDrawn='),c);
+ const pose={x:205,y:250,w:120,h:152,entry:{x:180,y:330,start:0}};
+ for(const t of [0,220,340,520,640,820,1160,9000]){
+  calls.length=0;c.drawTuckedIn(pose,t);assert.equal(calls.length,1);assert.equal(calls[0].length,5);
+  assert.ok(calls[0].slice(1).every(Number.isFinite));
+ }
+ assert.equal(calls[0][0].i,2);
+ c.reducedMotion.matches=true;calls.length=0;c.drawTuckedIn(pose,0);assert.equal(calls[0][0].i,2);
+});
