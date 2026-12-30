@@ -50,7 +50,17 @@
   player.x=current.x+specs.focus.w/2;player.y=current.y+specs.focus.h-5;
   canvas.focus({preventScroll:true});
  }
- let sleepEntry=null;
+ let sleepEntry=null,waking=null;
+ window.lifeBedWakePose=t=>{
+  if(!waking)return null;
+  const {pose,start,from}=waking;
+  const elapsed=from-Math.max(0,t-start)*1.6;
+  if(elapsed<=0||scene()!=='bedroom'||roomEditing||posture!=='stand'||
+     player.x!==pose.entry.x||player.y!==pose.entry.y){
+   waking=null;return null;
+  }
+  return {...pose,elapsed};
+ };
  function restBed(item){
   if(bedRest?.id===item.id&&posture==='lie'){standUp();return;}
   if(roomEditing||scene()!=='bedroom')return;
@@ -60,7 +70,7 @@
   const arrive=()=>{
    if(roomEditing||scene()!=='bedroom'||lifePage!=='room'||item.x!==x||item.y!==y)return;
    keys.clear();
-   bedRest=item;
+   waking=null;bedRest=item;
    bedGuests=Math.random()<.25;
    sleepEntry={start:performance.now(),x:player.x,y:player.y};
    posture='lie';
@@ -91,7 +101,10 @@
  };
  function bedAction(item){restBed(item);}
  let occupiedChair=null;
- const standBase=standUp;standUp=function(){if(posture==='chair'||posture==='study-chair'){window.lifeSeatMotion=null;posture='stand';occupiedChair=null;syncChairs(scene());return;}if(bedRest&&posture!=='stand'){posture='stand';player.x=sleepEntry?.x??Math.min(865,bedRest.x+specs.bed.w+38);player.y=sleepEntry?.y??Math.min(roomWalkBottom()-5,bedRest.y+specs.bed.h-12);sleepEntry=null;bedGuests=false;bedRest=null;return;}if(scene()!=='study'&&posture==='desk'){posture='stand';player.y=Math.min(roomWalkBottom()-5,player.y+34);mongle.until=0;bedRest=null;return;}bedRest=null;return standBase();};
+ const standBase=standUp;standUp=function(){if(posture==='chair'||posture==='study-chair'){window.lifeSeatMotion=null;posture='stand';occupiedChair=null;syncChairs(scene());return;}if(bedRest&&posture!=='stand'){
+  const pose=window.lifeBedSleepPose(),start=performance.now();
+  waking=pose?.entry?{pose,start,from:Math.min(1160,start-pose.entry.start)}:null;
+  posture='stand';player.x=sleepEntry?.x??Math.min(865,bedRest.x+specs.bed.w+38);player.y=sleepEntry?.y??Math.min(roomWalkBottom()-5,bedRest.y+specs.bed.h-12);sleepEntry=null;bedGuests=false;bedRest=null;return;}if(scene()!=='study'&&posture==='desk'){posture='stand';player.y=Math.min(roomWalkBottom()-5,player.y+34);mongle.until=0;bedRest=null;return;}bedRest=null;return standBase();};
  const mongleStaysInBedroom=()=>roomPrefs.mongleStaysInBedroom===true;
  function restMongle(item){clearTimeout(petCareTimer);petRestItem=item;roomPrefs.mongleStaysInBedroom=true;window.lifeBedroomPetResting=true;mongle.until=Date.now()+4200;mongle.row=0;mongle.x=item.x+specs.doghouse.w/2;mongle.y=item.y+168*specs.doghouse.h/190;save();close();window.dispatchEvent(new CustomEvent('hq-mongle-care',{detail:'rest'}));toast('몽글이는 침대방에서 쉬어요. 문이 닫혀 있어 다른 방에는 따라오지 않아요 ♡');}
  function careMongle(item,kind){clearTimeout(petCareTimer);petRestItem=item;window.lifeBedroomPetResting=mongleStaysInBedroom();const food=kind==='food';mongle.until=Date.now()+2600;mongle.row=0;mongle.x=item.x+(food?26:162)*specs.doghouse.w/187;mongle.y=item.y+169*specs.doghouse.h/190;close();window.dispatchEvent(new CustomEvent('hq-mongle-care',{detail:kind}));toast(food?'몽글이가 밥을 맛있게 먹어요 ♡':'몽글이가 시원하게 물을 마셔요 ♡');const key=roomKey();petCareTimer=setTimeout(()=>{if(roomKey()===key&&scene()==='bedroom')mongle.until=0;},2600);}
@@ -147,7 +160,11 @@
  function begin(){window.lifeFurnitureSelection?.clear();close();window.lifeRoomInteraction?.cancel();roomEditing=true;catalogOpen=false;document.querySelector('#layout-toggle').hidden=true;window.lifeSwitchPlacement?.begin();renderCatalog();refresh();catalog.hidden=false;}
  function finish(){window.lifeFurnitureSelection?.clear();roomEditing=false;window.lifeSwitchPlacement?.finish();catalog.hidden=true;save();refresh();toast('이 방의 가구 배치를 저장했어요.');}
  function header(text){return [...document.querySelectorAll('.header-right button')].find(b=>b.textContent.includes(text));}
- window.lifeCharacterSettings=()=>{lifeShow('<div class="eyebrow">MY SPACE</div><h2>설정</h2><div class="actions"><button class="primary" id="interior-edit">가구 배치</button><button class="ghost" id="interior-place">장소 변경</button><button class="ghost" id="interior-links">연결 주소 설정</button><button class="ghost" id="interior-profile">내 프로필</button><button class="ghost" id="interior-backup">일기장·백업</button></div>');document.querySelector('#interior-edit').onclick=begin;document.querySelector('#interior-place').onclick=()=>{close();document.querySelector('#place-rooms-button')?.click();};document.querySelector('#interior-links').onclick=()=>{close();openPanel('settings');};document.querySelector('#interior-profile').onclick=()=>window.lifePlayerProfile.open();document.querySelector('#interior-backup').onclick=()=>{close();lifeGo('diary');};};
+ window.lifeCharacterSettings=()=>{lifeShow('<div class="eyebrow">MY SPACE</div><h2>설정</h2><label class="field">걷기 속도<select id="walking-pace"><option value="slow">느리게</option><option value="normal">보통</option><option value="quick">빠르게</option></select></label><div class="actions"><button class="primary" id="interior-edit">가구 배치</button><button class="ghost" id="interior-place">장소 변경</button><button class="ghost" id="interior-links">연결 주소 설정</button><button class="ghost" id="interior-profile">내 프로필</button><button class="ghost" id="interior-backup">일기장·백업</button></div>');
+ const speed=document.querySelector('#walking-pace');
+ speed.value=window.lifeWalking.pace;
+ speed.onchange=()=>{window.lifeWalking.pace=speed.value};
+ document.querySelector('#interior-edit').onclick=begin;document.querySelector('#interior-place').onclick=()=>{close();document.querySelector('#place-rooms-button')?.click();};document.querySelector('#interior-links').onclick=()=>{close();openPanel('settings');};document.querySelector('#interior-profile').onclick=()=>window.lifePlayerProfile.open();document.querySelector('#interior-backup').onclick=()=>{close();lifeGo('diary');};};
  window.addEventListener('life-plant-collection-changed',()=>{refresh();if(roomEditing)renderCatalog();});
  window.lifeInterior={begin,finish,rest(){const item=items().find(i=>i.type==='bed');if(item){bedAction(item);return true;}return false;},obstacles(){return {replace:scene()!=='study',rects:items().filter(i=>specs[i.type].solid).map(i=>[i.x,i.y,specs[i.type].w,specs[i.type].h])};},scene,roomKey};
  function background(kind){

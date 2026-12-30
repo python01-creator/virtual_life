@@ -67,11 +67,21 @@ test('reusing a manually occupied chair does not walk a second time',()=>{
 
 test('walking speed is shared by click routes and manual movement',()=>{
  const core=read('room-core');
- const c={posture:'stand',player:{x:100,y:240},roomPrefs:{},walk:0,roomWalkBottom:()=>550,blocked:()=>false};
- vm.runInNewContext(part(core,'const roomWalkSpeed=','function frame(t)')+part(read('today-room'),' const gaitScale=', ' const draw=drawRoom;'),c);
- for(let i=0;i<60;i++)c.move(1,0,1/60);
- assert.ok(Math.abs(c.player.x-292)<.001);
- assert.ok(read('today-room').includes('amount=roomWalkSpeed*gaitScale*dt'));
+ for(const fps of [30,60,120])for(const [pace,v] of Object.entries({slow:137.6,normal:192,quick:256})){
+  let saved='invalid';
+  const c={window:{},routeAge:0,localStorage:{getItem:()=>saved,setItem:(k,v)=>saved=v},posture:'stand',player:{x:100,y:240},roomPrefs:{},walk:0,roomWalkBottom:()=>550,blocked:()=>false};
+  vm.runInNewContext(part(core,'const roomWalkSpeed=','function frame(t)')+part(read('today-room'),' const speeds=', ' const draw=drawRoom;'),c);
+  assert.equal(c.window.lifeWalking.pace,'normal');
+  c.window.lifeWalking.pace=pace;
+  assert.equal(saved,pace);
+  let routeDistance=0;
+  for(let i=0;i<fps;i++){c.move(1,0,1/fps);routeDistance+=c.routeStep(1/fps,100,false)}
+  assert.ok(Math.abs(c.player.x-100-v*.92)<.001);
+  assert.ok(Math.abs(routeDistance-v*.92)<.001);
+  assert.ok(c.routeStep(1/fps,6,true)<v*.51/fps);
+  const stop=c.player.x;c.move(0,0,1/fps);assert.equal(c.player.x,stop);
+  c.move(1,0,1/fps);assert.ok(c.player.x-stop<v*.2/fps);
+ }
 });
 test('bed approach works from either side, moving the bed cancels arrival, wake returns to floor',()=>{
  const catalog=read('interior-catalog');
@@ -87,8 +97,13 @@ test('bed approach works from either side, moving the bed cancels arrival, wake 
   c.player.x=x;c.restBed(bed);const end=c.route.at(-1);assert.ok(end);
   c.finish();assert.equal(c.posture,'lie');const pose=c.window.lifeBedSleepPose();
   assert.equal(pose.x,bed.x);assert.equal(pose.y,bed.y);
+  pose.entry.start-=2000;
   c.restBed(bed);assert.equal(c.posture,'stand');assert.equal(c.player.x,end.x);assert.equal(c.player.y,end.y);
   assert.equal(c.window.lifeBedSleepPose(),null);
+  const now=performance.now();
+  assert.ok(c.window.lifeBedWakePose(now).elapsed>c.window.lifeBedWakePose(now+300).elapsed);
+  if(x===120)c.player.x++;
+  assert.equal(c.window.lifeBedWakePose(now+(x===120?310:800)),null);
   c.blocked=()=>true;c.restBed(bed);assert.equal(c.posture,'stand');
  }
 });

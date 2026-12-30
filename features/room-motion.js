@@ -349,7 +349,7 @@
   const img=currentAvatarFrame(2);
   if(!img.complete||!img.naturalWidth)return false;
   const {x,y,w,h,entry}=pose;
-  const {sit,lie,cover}=sleepProgress(entry?t-entry.start:1200,reducedMotion.matches);
+  const {sit,lie,cover}=sleepProgress(pose.elapsed??(entry?t-entry.start:1200),reducedMotion.matches);
   const breath=reducedMotion.matches?0:Math.sin(t*Math.PI*2/4800)*.65*cover;
   const side=entry&&entry.x>x+w/2?1:-1;
   const edgeX=x+(side>0?w-13:13),edgeY=y+h*.51;
@@ -409,7 +409,7 @@
   const petPoses=window.lifeBedroomPetPoses?.() || {};
   if(!petPoses.mongle)bedtimeWalks.clear();
   if(!human)previousPose=null;
-  const sleepPose=window.lifeBedSleepPose?.();
+  const sleepPose=window.lifeBedSleepPose?.()??(reducedMotion.matches?null:window.lifeBedWakePose?.(t));
   if(human&&sleepPose&&drawTuckedIn(sleepPose,t)){
    drawMongleSprite(t, petPoses.mongle);
    drawPochacco(t, petPoses);
