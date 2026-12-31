@@ -160,7 +160,10 @@
  function begin(){window.lifeFurnitureSelection?.clear();close();window.lifeRoomInteraction?.cancel();roomEditing=true;catalogOpen=false;document.querySelector('#layout-toggle').hidden=true;window.lifeSwitchPlacement?.begin();renderCatalog();refresh();catalog.hidden=false;}
  function finish(){window.lifeFurnitureSelection?.clear();roomEditing=false;window.lifeSwitchPlacement?.finish();catalog.hidden=true;save();refresh();toast('이 방의 가구 배치를 저장했어요.');}
  function header(text){return [...document.querySelectorAll('.header-right button')].find(b=>b.textContent.includes(text));}
- window.lifeCharacterSettings=()=>{lifeShow('<div class="eyebrow">MY SPACE</div><h2>설정</h2><label class="field">걷기 속도<select id="walking-pace"><option value="slow">느리게</option><option value="normal">보통</option><option value="quick">빠르게</option></select></label><div class="actions"><button class="primary" id="interior-edit">가구 배치</button><button class="ghost" id="interior-place">장소 변경</button><button class="ghost" id="interior-links">연결 주소 설정</button><button class="ghost" id="interior-profile">내 프로필</button><button class="ghost" id="interior-backup">일기장·백업</button></div>');
+ window.lifeCharacterSettings=()=>{lifeShow('<div class="eyebrow">MY SPACE</div><h2>설정</h2><label class="field">걷기 속도<select id="walking-pace"><option value="slow">느리게</option><option value="normal">보통</option><option value="quick">빠르게</option></select></label><label class="field"><input type="checkbox" id="ambient-visits"> 서재에서 30초 후 자유롭게 독서·휴식</label><div class="actions"><button class="primary" id="interior-edit">가구 배치</button><button class="ghost" id="interior-place">장소 변경</button><button class="ghost" id="interior-links">연결 주소 설정</button><button class="ghost" id="interior-profile">내 프로필</button><button class="ghost" id="interior-backup">일기장·백업</button></div>');
+ const visits=document.querySelector('#ambient-visits');
+ visits.checked=window.lifeAmbient.enabled;
+ visits.onchange=()=>{window.lifeAmbient.enabled=visits.checked};
  const speed=document.querySelector('#walking-pace');
  speed.value=window.lifeWalking.pace;
  speed.onchange=()=>{window.lifeWalking.pace=speed.value};
