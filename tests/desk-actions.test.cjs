@@ -153,3 +153,48 @@ test('direction pad cancels on press before click',()=>{
  c.press({target:{closest:s=>s==='.dpad'}});c.finish();
  assert.equal(c.route.length,0);assert.equal(c.opened,undefined);
 });
+function ambientRoom(reduce=false){
+ const c=setup(reduce);
+ let now=0;
+ c.performance={now:()=>now};
+ c.wrap.closest=()=>c.room;
+ c.room={dataset:{}};
+ c.window.lifeInterior={scene:()=>c.scene()};
+ c.canvas.focus=()=>assert.fail('ambient movement took focus');
+ c.tick=ms=>{now+=ms;c.ambientTick()};
+ c.endVisit();
+ return c;
+}
+test('ambient visits wait, read, return to floor, then choose another spot',()=>{
+ const c=ambientRoom();
+ c.tick(29999);assert.equal(c.route.length,0);
+ c.tick(1);assert.ok(c.route.length);
+ const floor=c.route.at(-1);
+ c.finish();assert.equal(c.room.dataset.activity,'read');
+ const first=c.posture;
+ c.tick(12000);assert.equal(c.posture,'stand');assert.equal(c.player.x,floor.x);
+ assert.equal(c.room.dataset.activity,'');
+ c.tick(30000);c.finish();assert.notEqual(c.posture,first);
+ c.endVisit();assert.equal(c.posture,'stand');
+});
+test('ambient visits skip hidden desks and yield to manual routes',()=>{
+ const c=ambientRoom();
+ c.window.lifeStaticFurniture={isHidden:id=>id!=='rest'};
+ c.tick(30000);c.finish();assert.equal(c.posture,'sit');
+ c.endVisit();assert.equal(c.posture,'stand');
+ c.tick(30000);assert.equal(c.posture,"sit");c.endVisit();
+ c.player.x=405;c.tick(30000);assert.ok(c.route.length);
+ c.canvas.focus=()=>{};c.walkTo(466,322,()=>c.manual=true);c.finish();assert.ok(c.manual);
+ assert.equal(c.posture,'stand');
+});
+test('reduced motion, disabled setting, work or focus prevent ambient visits',()=>{
+ for(const mode of ['reduce','disabled','busy','focus','hidden','editing']){
+  const c=ambientRoom(mode==='reduce');
+  if(mode==='disabled')c.window.lifeAmbient.enabled=false;
+  if(mode==='busy')c.document.querySelector=()=>true;
+  if(mode==='focus')c.window.lifeStudyFocusActive=true;
+  if(mode==='hidden')c.document.hidden=true;
+  if(mode==='editing')c.roomEditing=true;
+  c.tick(45000);assert.equal(c.route.length,0,mode);
+ }
+});
