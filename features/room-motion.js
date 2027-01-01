@@ -31,11 +31,51 @@
   ctx.imageSmoothingEnabled = false;
   ac.imageSmoothingQuality = 'high';
  }
- const pochacco = new Image();
- pochacco.src = './assets/pochacco.webp';
+ // Leafbean is drawn from geometry, with no image dependency.
+ function leafbean(x,y,time,direction=0,asleep=false){
+  const t=reducedMotion.matches?0:time;
+  const step=direction?Math.sin(t/93):0,breath=Math.sin(t/720);
+  const oval=(x,y,w,h,color,angle=0)=>{
+   ac.fillStyle=color;ac.beginPath();ac.ellipse(x,y,w,h,angle,0,Math.PI*2);ac.fill();
+  };
+  ac.save();ac.translate(x,y);
+  if(direction<0)ac.scale(-1,1);
+  if(asleep)ac.scale(.84,.74);
+  oval(0,0,15,3,'#44372629');
+  ac.translate(0,-Math.abs(step)*3);
+  if(!asleep){
+   oval(-6,-2+step*2,4,2,'#d98646');oval(6,-2-step*2,4,2,'#d98646');
+  }
+  ac.translate(0,-15+breath*.65);
+  oval(-14,4,9,4,'#267476',.47+step*.15);
+  oval(-15,7,7,3,'#56a89e',.04);
+  const coat=ac.createRadialGradient(-5,-10,1,0,0,20);
+  coat.addColorStop(0,'#9be7c8');coat.addColorStop(.65,'#48b0a2');coat.addColorStop(1,'#226b72');
+  oval(0,0,16,16,coat);
+  oval(2,6,11,9,'#fff2ce');
+  oval(-5,-18,7,3,'#498a4d',.6+breath*.08);
+  oval(4,-19,6,3,'#b4d76a',-.85+step*.14);
+  oval(-12,5,5,8,'#298486',-.58+step*.25);
+  oval(-12,3,3,5,'#64c3ae',-.58+step*.25);
+  ac.translate(direction?4:0,0);
+  for(const side of [-1,1]){
+   const eye=side*6;
+   oval(eye,-3,2,asleep||t%4600>4450?.55:2.6,'#28383c');
+   if(!asleep&&t%4600<=4450)oval(eye-.45,-4,.7,.7,'white');
+   oval(side*9,1,2.5,1.4,'#f6b38e');
+  }
+  oval(0,0,3.3,2.2,'#ed9140');oval(0,-.6,3.1,1.3,'#ffc65f');
+  ac.restore();
+ }
+ function mongleCharm(x,y){
+  ac.save();ac.translate(x,y);ac.fillStyle='#486784';
+  ac.beginPath();ac.moveTo(-6,-3);ac.lineTo(6,-3);ac.lineTo(0,5);ac.closePath();ac.fill();
+  ac.fillStyle='#ffdc81';ac.beginPath();ac.arc(0,0,2.2,0,Math.PI*2);ac.fill();
+  ac.fillStyle='#fff4ce';ac.fillRect(-.8,-1.3,1.1,1.1);ac.restore();
+ }
  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
  let companion = null;
- let pochaccoRestPosition = null;
+ let leafbeanRestPosition = null;
  const companionOffsets = [[42, 8], [-42, 8], [0, 48], [42, 48], [-42, 48], [42, -36], [-42, -36], [0, -48]];
 
  const bedtimeWalks = new Map();
@@ -52,27 +92,26 @@
   const row=destination.x<x?2:1;
   const frame=Math.floor((time-walk.time)/135)%8;
   ac.imageSmoothingEnabled=true;
+  if(!image){
+   leafbean(x+(destination.x-x)*progress,y+(destination.y-y)*progress,time,row===2?-1:1);
+   return true;
+  }
   ac.drawImage(image,frame*192,row*208,192,208,
    x+(destination.x-x)*progress-25,y+(destination.y-y)*progress-45,50,54);
   return true;
  }
 
- function drawPochacco(t, poses) {
-  if (!human || !pochacco.complete || !pochacco.naturalWidth) return;
-  if (poses.hidePochacco) return;
-  if (poses.pochacco) {
-   const start=pochaccoRestPosition || (companion?.scene==='bedroom'?companion:{x:human.x+44,y:human.y+42});
-   if(!poses.mongle)pochaccoRestPosition=poses.pochacco;
-   if(poses.mongle&&drawBedtimePet('pochacco',pochacco,start,poses.pochacco,t))return;
-   ac.save();
-   ac.translate(poses.pochacco.x,poses.pochacco.y);
-   ac.rotate(-Math.PI/2);
-   ac.imageSmoothingEnabled=true;
-   ac.drawImage(pochacco,3*192,0,192,208,-12,-24,32,35);
-   ac.restore();
+ function drawLeafbean(t, poses) {
+  if (!human) return;
+  if (poses.hideLeafbean) return;
+  if (poses.leafbean) {
+   const start=leafbeanRestPosition || (companion?.scene==='bedroom'?companion:{x:human.x+44,y:human.y+42});
+   if(!poses.mongle)leafbeanRestPosition=poses.leafbean;
+   if(poses.mongle&&drawBedtimePet('leafbean',null,start,poses.leafbean,t))return;
+   leafbean(poses.leafbean.x,poses.leafbean.y,t,0,true);
    return;
   }
-  pochaccoRestPosition=null;
+  leafbeanRestPosition=null;
   const scene = window.lifeInterior?.roomKey?.() || roomPrefs.activeSpace;
   let target;
   for (const [offsetX, offsetY] of companionOffsets) {
@@ -108,8 +147,7 @@
     Object.assign(companion, target);
    }
   }
-  const frame = reducedMotion.matches ? 0 : Math.floor(t / 150) % (row ? 8 : 6);
-  ac.drawImage(pochacco, frame * 192, row * 208, 192, 208, companion.x - 25, companion.y - 48, 50, 54);
+  leafbean(companion.x,companion.y,t,row===2?-1:row);
  }
  const mongleTiming = [
   [1], // Use one stable pose for idle.
@@ -257,6 +295,7 @@
    : 0;
   ac.drawImage(mongleImage, frame * 192, row * 208, 192, 208,
    mongle.x - 25, mongle.y - 43 - breath, 50, 54 + breath);
+  if(row===0)mongleCharm(mongle.x,mongle.y-13-breath);
  }
  // Keep sprites above both canvas furniture and SVG furniture, without taking taps.
  drawModernAvatar=(x,y,t,scale=1)=>{human={x,y,t,scale};};drawMongle=t=>{pet={t};};
@@ -412,11 +451,11 @@
   const sleepPose=window.lifeBedSleepPose?.()??(reducedMotion.matches?null:window.lifeBedWakePose?.(t));
   if(human&&sleepPose&&drawTuckedIn(sleepPose,t)){
    drawMongleSprite(t, petPoses.mongle);
-   drawPochacco(t, petPoses);
+   drawLeafbean(t, petPoses);
    return;
   }
   drawMongleSprite(t, petPoses.mongle);
-  drawPochacco(t, petPoses);
+  drawLeafbean(t, petPoses);
   if(human){const {x,y,scale}=human,phase=walkingPhase(player.x,player.y,t),seated=posture==='study-chair'||posture==='chair'||posture==='sit'||posture==='desk',lying=posture==='lie',img=currentAvatarFrame(lying?2:seated?1:0);if(img.complete&&img.naturalWidth){const bob=reducedMotion.matches?0:Math.sin(t/1000)*.45,h=(lying?40:seated?51:65)*scale,w=h*img.naturalWidth/img.naturalHeight;ac.fillStyle='#6c574124';ac.beginPath();ac.ellipse(x,y+2,w*.34,4*scale,0,0,Math.PI*2);ac.fill();const action=window.lifeKitchenAction;
   const elapsed=action?t-action.start:0;
   const idle=phase===null&&posture==='stand'&&window.lifeInterior?.scene()!=='office'&&!reducedMotion.matches;
