@@ -118,7 +118,7 @@ test('reconnect retries dirty diaries only, preserving conflicts',async()=>{
 });
 test('mobile assets match offline manifest',()=>{
  for(const name of ['avatar-radial','diary-durable','today-room','work-time'])
-  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='diary-durable'?'mobile-v313':name==='today-room'?'ambient-v326':name==='work-time'?'smart-v322':'comfort-v319')));
+  for(const file of ['index.html','sw.js'])assert.ok(read(file).includes(name+'.js?v='+(name==='diary-durable'?'mobile-v313':name==='today-room'?'ambient-v326':name==='work-time'?'brief-v327':'comfort-v319')));
 });
 
 test('mobile diary editor saves privately through the session and updates the same entry',async()=>{
@@ -214,4 +214,24 @@ test('all 32 kitchen suggestions appear before the first repeat',()=>{
   assert.equal(new Set(list.slice(0,32)).size,32);
   assert.equal(list[32],list[0]);
  }
+});
+test('brief week starts Monday across New Year and ends today',()=>{
+ const src=read('features/brief.js'),c={};
+ vm.runInNewContext(src.slice(src.indexOf('function weekDates'),src.indexOf('await window.lifeAppReady')),c);
+ assert.deepEqual([...c.weekDates('2027-01-01')],['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01']);
+ assert.equal(c.weekDates('2027-01-04').length,1);
+ assert.equal(c.weekDates('2027-01-03').length,7);
+});
+test('room advice hides private text and prioritizes upcoming HQ events',()=>{
+ const src=read('features/brief.js'),c={};
+ vm.runInNewContext(src.slice(src.indexOf('function weekDates'),src.indexOf('await window.lifeAppReady')),c);
+ const tasks=[{text:'private',done:false}],cal={connected:true,ready:true,events:[-1,40,7].map(n=>({start:new Date(60000*n).toISOString(),title:'private'}))};
+ assert.equal(c.advice(20,tasks,null,cal,0),'약 7분 뒤 HQ 일정이 있어요.');
+ cal.busy=true;
+ assert.match(c.advice(20,tasks,null,cal,0),/한 줄/);
+ assert.match(c.advice(9,tasks,null,cal,0),/1개/);
+ assert.doesNotMatch(c.advice(9,tasks,null,cal,0),/private/);
+ tasks[0].done=true;
+ assert.match(c.advice(20,tasks,{},cal,0),/모두/);
+ for(const path of ['index.html','sw.js'])assert.ok(read(path).includes('features/brief.js?v=brief-v327'));
 });

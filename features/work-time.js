@@ -255,11 +255,17 @@
  let viewState='', historyWeek=null;
  const duration=(ms,live=false)=>{const minutes=Math.floor(Math.max(0,ms)/60000),h=Math.floor(minutes/60),m=minutes%60;return (h?h+'시간'+(m?' '+m+'분':''):m+'분')+(live?' '+Math.floor(Math.max(0,ms)/1000)%60+'초':'');};
  // A separate read-only snapshot keeps the attendance editor's revision intact.
- window.hqWorkSummary=async(date,home,days=1)=>{
+ window.hqWorkSummary=async(date,home,days=1,brief=false)=>{
   if(cloudKey!=='workday-v1:'+home||window.lifeCloud?.userId!==user)return '—';
   const raw=(await window.lifeCloud.getSettingRevision(cloudKey))?.value;
   const w=raw==null?localRead()||empty():clean(raw);
   if(!w)return '조회 실패';
+  if(brief){
+   const now=Date.now();
+   if(C.dateKey(now)!==date)return null;
+   const st=C.stats(w.rows,w.active,now,w.lunchByDate);
+   return {today:duration(st.today),week:duration(st.week),left:duration(st.quota.left)};
+  }
   const t=Date.parse(date+'T00:00:00+09:00');
   const rows=w.active?w.rows.concat({...w.active,end:Date.now()}):w.rows;
   return duration(C.sum(rows,t,t+days*C.day,null,w.lunchByDate));
