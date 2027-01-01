@@ -33,12 +33,28 @@
  const scene=()=>roomPrefs.activeSpace==='family'?'bedroom':document.body.dataset.placeKind==='office'?'office':'study';
  const roomKey=()=>scene()==='bedroom'?'bedroom':'place:'+(window.placeRooms?.current()?.id||'home');
  const baseDefaults=kind=>kind==='bedroom'?[['bed',205,250],['lamp',465,278],['doghouse',637,307],['leafbeanHouse',750,307]]:kind==='office'?[['computer',440,270],['board',140,110],['calendar',750,115],['focus',150,345],['work',710,345]]:[];
- // Only legacy storage keys are read. Preserve custom coordinates and item IDs.
+ // V1 had one secondary pet slot. Upgrade it once per loaded room.
+ const upgradedNests=new WeakSet();
  function upgradeNest(data){
-  if(roomPrefs.leafbeanStaysInBedroom===undefined&&roomPrefs.pochaccoStaysInBedroom!==undefined)
-   roomPrefs.leafbeanStaysInBedroom=roomPrefs.pochaccoStaysInBedroom===true;
-  if(data.pochaccoHouseAdded)data.leafbeanHouseAdded=true;
-  for(const item of data.items)if(item?.type==='pochaccoHouse')item.type='leafbeanHouse';
+  if(upgradedNests.has(data))return;
+  upgradedNests.add(data);
+  const oldKeys=Object.keys(roomPrefs).filter(k=>k.endsWith('StaysInBedroom')&&
+   !['leafbeanStaysInBedroom','mongleStaysInBedroom'].includes(k)&&typeof roomPrefs[k]==='boolean');
+  if(oldKeys.length===1){
+   roomPrefs.leafbeanStaysInBedroom??=roomPrefs[oldKeys[0]];
+   delete roomPrefs[oldKeys[0]];
+  }
+  const flags=Object.keys(data).filter(k=>k.endsWith('HouseAdded')&&k!=='leafbeanHouseAdded'&&typeof data[k]==='boolean');
+  if(flags.length===1){
+   data.leafbeanHouseAdded??=data[flags[0]];
+   delete data[flags[0]];
+  }
+  for(const item of data.items){
+   if(typeof item?.type!=='string')continue;
+   if(item.type.endsWith('House')&&!Object.hasOwn(specs,item.type))item.type='leafbeanHouse';
+   if(item.type==='leafbeanHouse'&&/^default-[a-z]+(-house|House-\d+)$/.test(item.id)&&!item.id.startsWith('default-leafbean'))
+    item.id='default-leafbean-house-'+data.items.indexOf(item);
+  }
  }
  function roomData(){if(!roomPrefs.functionFurnitureV1||roomPrefs.functionFurnitureV1.version!==1)roomPrefs.functionFurnitureV1={version:1,rooms:{}};const rooms=roomPrefs.functionFurnitureV1.rooms||(roomPrefs.functionFurnitureV1.rooms={}),key=roomKey();if(!rooms[key]||!Array.isArray(rooms[key].items))rooms[key]={items:baseDefaults(scene()).map(([type,x,y],i)=>({id:'default-'+type+'-'+i,type,x,y}))};const data=rooms[key];upgradeNest(data);if(scene()==='study'&&!data.worldRadioAdded){if(data.items.length<30&&!data.items.some(item=>item.type==='radio'))data.items.push({id:'world-radio',type:'radio',x:245,y:406});data.worldRadioAdded=true;}if(scene()==='bedroom'&&!data.bedsideClockAdded){const lamp=data.items.find(i=>i.type==='lamp');if(lamp&&data.items.length<30)data.items.push({id:'bedside-clock',type:'clock',x:lamp.x+3,y:lamp.y+specs.lamp.h*.49});data.bedsideClockAdded=true;}if(scene()==='bedroom'&&!data.leafbeanHouseAdded){if(!data.items.some(item=>item?.type==='leafbeanHouse')){const spec=specs.leafbeanHouse;const slots=[[750,307],[748,420],[600,470],[490,460]];const slot=slots.find(([x,y])=>data.items.every(item=>{const other=specs[item?.type];return !other||x>=item.x+other.w+12||item.x>=x+spec.w+12||y>=item.y+other.h+12||item.y>=y+spec.h+12;}));if(slot&&data.items.length<30)data.items.push({id:'default-leafbean-house',type:'leafbeanHouse',x:slot[0],y:slot[1]});}data.leafbeanHouseAdded=true;}return data;}
  function items(){const ids=new Set();return roomData().items.filter(i=>{if(!i||!Object.hasOwn(specs,i.type)||typeof i.id!=='string'||i.id.length>100||!Number.isFinite(i.x)||!Number.isFinite(i.y)||ids.has(i.id))return false;ids.add(i.id);return true;}).slice(0,30);}

@@ -199,11 +199,13 @@ test('reduced motion, disabled setting, work or focus prevent ambient visits',()
  }
 });
 test('old nest layout migrates once and respects new preferences',()=>{
- const c={roomPrefs:{pochaccoStaysInBedroom:true}};
- vm.runInNewContext(part(read('interior-catalog'),' function upgradeNest',' function roomData'),c);
- const item={id:'a',type:'pochaccoHouse',x:430,y:312};
- const data={items:[item],pochaccoHouseAdded:true};
+ const c={specs:{leafbeanHouse:{}},roomPrefs:{legacyStaysInBedroom:true,mongleStaysInBedroom:false}};
+ vm.runInNewContext(part(read('interior-catalog'),' const upgradedNests',' function roomData'),c);
+ const item={id:'a',type:'legacyHouse',x:430,y:312};
+ const data={items:[item],legacyHouseAdded:true};
  c.upgradeNest(data);assert.equal(c.roomPrefs.leafbeanStaysInBedroom,true);
+ assert.deepEqual(c.roomPrefs,{leafbeanStaysInBedroom:true,mongleStaysInBedroom:false});
+ assert.equal(Object.hasOwn(data,'legacyHouseAdded'),false);
  c.roomPrefs.leafbeanStaysInBedroom=false;c.upgradeNest(data);
  assert.equal(c.roomPrefs.leafbeanStaysInBedroom,false);
  assert.deepEqual(data.items,[{id:'a',type:'leafbeanHouse',x:430,y:312}]);
@@ -220,8 +222,12 @@ test('new bird renders idle, walking and resting without external images',()=>{
  }
  assert.ok(shapes>120);assert.equal(depth,0);
 });
-test('retired sprite is absent from actor code and offline precache',()=>{
- for(const src of [read('room-motion'),read('interior-catalog'),...['sw.js','index.html'].map(f=>fs.readFileSync(__dirname+'/../'+f,'utf8'))]){
-  assert.doesNotMatch(src,/pochacco\.webp|포차코/i);
+test('leafbean uses procedural drawing and a matching versioned nest catalog',()=>{
+ const motion=read('room-motion');
+ assert.ok(motion.includes('drawLeafbean(t, petPoses)'));
+ assert.doesNotMatch(part(motion,' function drawLeafbean',' const mongleTiming'),/new Image\(/);
+ for(const file of ['sw.js','index.html']){
+  const src=fs.readFileSync(__dirname+'/../'+file,'utf8');
+  assert.ok(src.includes('interior-catalog.js?v=leafbean-v329'));
  }
 });
