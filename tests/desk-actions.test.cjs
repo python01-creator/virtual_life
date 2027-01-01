@@ -91,7 +91,7 @@ test('bed approach works from either side, moving the bed cancels arrival, wake 
   c.player.x=x;c.player.y=340;
   const bed={x:390,y:240,id:'bed'};
   c.blocked=(px,py)=>px>378&&px<522&&py>234&&py<402;
-  vm.runInContext(part(catalog,' let sleepEntry=', ' const pochaccoStaysInBedroom')+part(catalog,' const standBase=',' const mongleStaysInBedroom'),c);
+  vm.runInContext(part(catalog,' let sleepEntry=', ' const leafbeanStaysInBedroom')+part(catalog,' const standBase=',' const mongleStaysInBedroom'),c);
   c.restBed(bed);assert.ok(c.route.length);assert.equal(c.posture,'stand');
   bed.x++;c.finish();assert.equal(c.posture,'stand');bed.x--;
   c.player.x=x;c.restBed(bed);const end=c.route.at(-1);assert.ok(end);
@@ -196,5 +196,32 @@ test('reduced motion, disabled setting, work or focus prevent ambient visits',()
   if(mode==='hidden')c.document.hidden=true;
   if(mode==='editing')c.roomEditing=true;
   c.tick(45000);assert.equal(c.route.length,0,mode);
+ }
+});
+test('old nest layout migrates once and respects new preferences',()=>{
+ const c={roomPrefs:{pochaccoStaysInBedroom:true}};
+ vm.runInNewContext(part(read('interior-catalog'),' function upgradeNest',' function roomData'),c);
+ const item={id:'a',type:'pochaccoHouse',x:430,y:312};
+ const data={items:[item],pochaccoHouseAdded:true};
+ c.upgradeNest(data);assert.equal(c.roomPrefs.leafbeanStaysInBedroom,true);
+ c.roomPrefs.leafbeanStaysInBedroom=false;c.upgradeNest(data);
+ assert.equal(c.roomPrefs.leafbeanStaysInBedroom,false);
+ assert.deepEqual(data.items,[{id:'a',type:'leafbeanHouse',x:430,y:312}]);
+ assert.equal(data.leafbeanHouseAdded,true);
+});
+test('new bird renders idle, walking and resting without external images',()=>{
+ let depth=0,shapes=0;
+ const ac={save(){depth++},restore(){depth--},createRadialGradient(){return {addColorStop(){}}},
+  beginPath(){},ellipse(...v){assert.ok(v.every(Number.isFinite));shapes++},fill(){},translate(){},scale(){}};
+ const c={ac,reducedMotion:{matches:false}};
+ vm.runInNewContext(part(read('room-motion'),' function leafbean(', ' function mongleCharm('),c);
+ for(const dir of [-1,0,1])for(const rest of [true,false])for(const reduced of [true,false]){
+  c.reducedMotion.matches=reduced;c.leafbean(123,321,654,dir,rest);
+ }
+ assert.ok(shapes>120);assert.equal(depth,0);
+});
+test('retired sprite is absent from actor code and offline precache',()=>{
+ for(const src of [read('room-motion'),read('interior-catalog'),...['sw.js','index.html'].map(f=>fs.readFileSync(__dirname+'/../'+f,'utf8'))]){
+  assert.doesNotMatch(src,/pochacco\.webp|포차코/i);
  }
 });
